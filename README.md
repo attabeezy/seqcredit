@@ -9,6 +9,7 @@ seqcredit/
 ├── docs/              # Project guide (PROJECT.md) and linear research report (REPORT.md)
 ├── src/                # Core logic (configs, colab infrastructure, and scripts)
 ├── artifacts/          # Run outputs, fitted models, metrics, and figures
+├── kaggle/             # Kaggle uploads (code, code_flat, kernel) plus local data/ and output/
 ├── tests/              # Unit and integration tests (smoke/pilot)
 ├── dataset.py          # Entrypoint: Data generation and validation
 ├── train.py            # Entrypoint: Model training and evaluation
