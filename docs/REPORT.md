@@ -140,7 +140,7 @@ These pipeline times exclude subsequent independent validation and bootstrap cal
 
 After the recovered artifact manifests and accepted dataset were verified locally, the task-owned Colab session was terminated. The CLI then confirmed that no active sessions remained. Local reporting and checks do not require a running remote runtime.
 
-The source-data workflow remains `python dataset.py`, then `python train.py`. The frozen comparison's orchestration and analysis implementation is preserved in [evaluate_comparison.py](../artifacts/evaluate_comparison.py), with its checksum recorded in the results. `src/scripts/research_report.py` revalidates that historical comparison and regenerates its research figures without fitting models; its source checks require the matching historical training implementation, rather than the revised calibration-integrated source. Figure rendering additionally uses the installed Matplotlib, whose version and output hashes are recorded in [research_figure_manifest.json](../artifacts/research_figure_manifest.json). PNG and editable SVG versions are preserved.
+The source-data workflow remains `uv run dataset.py`, then `uv run train.py`. The frozen comparison's orchestration and analysis implementation is preserved in [evaluate_comparison.py](../artifacts/evaluate_comparison.py), with its checksum recorded in the results. `src/scripts/research_report.py` revalidates that historical comparison and regenerates its research figures without fitting models; its source checks require the matching historical training implementation, rather than the revised calibration-integrated source. Figure rendering additionally uses the installed Matplotlib, whose version and output hashes are recorded in [research_figure_manifest.json](../artifacts/research_figure_manifest.json). PNG and editable SVG versions are preserved.
 
 Evidence files:
 
@@ -166,8 +166,62 @@ ECE uses ten equal-width bins; most calibrated predictions occupy the lowest bin
 
 The [calibration report](../artifacts/fresh-colab-20261025/calibration/RESULTS.md) includes reliability plots, coefficients, prediction files and verification evidence. Normal `train.py` headline runs now produce calibration outputs automatically, include them in the run manifest, independently reconstruct them during validation, and show calibrated probability scores in the console. Raw comparison/control files remain available with their original schema. This adds a documented post-hoc probability step without rewriting the frozen generator contract or historical experiment artifacts.
 
+## Experimental consolidated-feature comparison
+
+On 11 November 2026, an experimental run replaced the original 18 aggregates with the consolidated feature dictionary in `src/scripts/features.py` while retaining the same borrower splits, preprocessing policy, and model suite. This run is exploratory: it generated a separate event file and did not alter the frozen headline artifacts or accepted dataset.
+
+Held-out test results (validation-calibrated probabilities):
+
+| Model | ROC-AUC | Average precision | Brier | Log loss | ECE |
+| --- | --- | --- | --- | --- | --- |
+| Logistic regression | 0.674 | 0.101 | 0.0385 | 0.1628 | 0.0028 |
+| GRU | 0.679 | 0.098 | 0.0384 | 0.1622 | 0.0024 |
+| LightGBM | 0.630 | 0.077 | 0.0389 | 0.1667 | 0.0019 |
+
+Raw test metrics are recorded in `artifacts/20261111T084802Z-09ce12b1/metrics.json`; paired borrower bootstrap intervals are in `bootstrap_ci.json`. Validation passed and all 1,000 bootstrap draws were usable.
+
+Compared with the original representation, consolidated features improve logistic regression's held-out ranking (AP 0.1014 versus 0.0811) while GRU remains close (AP 0.0978). LightGBM remains the weakest of the three. Calibration again brings Brier scores to approximately 0.038-0.039 for all models.
+
+Because both runs share the same frozen borrower splits, labels and unchanged GRU sequence inputs, the static-model differences between the two representations can be paired at the borrower level. The [cross-run contrast](../artifacts/cross_run_contrast.json), computed by [cross_run_contrast.py](../artifacts/cross_run_contrast.py) with the same protocol as the within-run intervals (1,000 paired borrower bootstrap draws, seed 42, percentile intervals; all draws usable), quantifies that contrast:
+
+| Cross-run difference (consolidated minus original representation) | Average precision | ROC-AUC |
+| --- | --- | --- |
+| Logistic regression | +0.0203 [+0.0070, +0.0406] | +0.0379 [+0.0208, +0.0557] |
+| LightGBM | +0.0153 [+0.0019, +0.0347] | +0.0559 [+0.0284, +0.0823] |
+
+All four intervals exclude zero. The GRU is unchanged between the runs (AP 0.0978 [0.0766, 0.1322] and ROC-AUC 0.6787 [0.6403, 0.7173] in both), as expected from its identical sequence inputs. These intervals condition on both fixed fits: they quantify borrower-sampling uncertainty about the representation contrast and include no adjustment for multiple comparisons or run-to-run training variance.
+
+Limitations: this is a single exploratory run on a previously inspected synthetic test set; it does not resolve the negative-control concern, and the GRU-versus-logistic-regression AP interval within the consolidated run still spans zero. The cross-run intervals above condition on the two fixed fits and exclude run-to-run training variance. The GNN remains excluded because the accepted data provide only per-borrower counterparty pools with no cross-borrower network. A Kaggle T4 run reproduced the same calibrated metrics and validation-passed artifacts (`kaggle_output/artifacts/20261111T105840Z-bf5126ca`).
+
+## Expanded temporal-model comparison
+
+A Kaggle T4 run added LSTM, TCN, and Transformer models to the consolidated-feature suite. All six models share the same borrower splits and preprocessing. Raw held-out test metrics:
+
+| Model | ROC-AUC | Average precision | Brier |
+| --- | --- | --- | --- |
+| GRU | 0.6787 | 0.0978 | 0.1538 |
+| Transformer | 0.6762 | 0.0960 | 0.1168 |
+| Logistic regression | 0.6737 | 0.1014 | 0.2173 |
+| LSTM | 0.6728 | 0.0944 | 0.1364 |
+| TCN | 0.6624 | 0.0780 | 0.1360 |
+| LightGBM | 0.6301 | 0.0767 | 0.0652 |
+
+The base models' calibrated results remain as reported above. Among temporal models, GRU retains the strongest ranking, with Transformer close behind; LSTM and TCN do not improve on GRU. Calibration again separates probability scale from ranking.
+
+Classic static models (raw test metrics) add further context: CatBoost reaches ROC-AUC 0.6701 / AP 0.0926, but its Brier score is poor (0.6686); Random Forest achieves AUC 0.6187 / AP 0.0590 with well-calibrated Brier 0.0399; XGBoost (AUC 0.5942 / AP 0.0633) and RBF SVM (AUC 0.5336 / AP 0.0452) are weaker. Overall, gradient boosting and recurrent/attention temporal models remain the stronger ranking approaches in this simulator.
+
+These are exploratory results on a previously inspected synthetic test set and do not establish a generally superior architecture.
+
+Temporal-order shuffle (Kaggle T4, control run `20261111T154337Z-e76e671c`): static models are unchanged by construction, while temporal models lose ranking when payload chronology is disrupted:
+- GRU: AUC 0.6246 (vs 0.6787 original), AP 0.0620 (vs 0.0978)
+- LSTM: AUC 0.6208, AP 0.0628
+- TCN: AUC 0.6403, AP 0.0698
+- Transformer: AUC 0.6362, AP 0.0723
+
+This supports a contribution from payload–chronology association for the recurrent and attention models in this simulation, consistent with the earlier three-model finding.
+
 ## Research conclusion
 
 For this accepted simulated population and these fixed fits, GRU has the strongest point discrimination and loses AP/ROC-AUC when payload chronology is shuffled. Its primary-metric superiority over logistic regression is not established by the paired interval. The above-chance label-permutation results prevent a clean negative-control conclusion, and poor proper probability scores prevent treating the raw model outputs as validated risk probabilities. This is qualified evidence of temporal information in a specified simulator, not proof of a generally superior architecture or evidence of deployment performance.
 
-The calibration follow-up substantially corrects the raw probability scale and modestly improves point probability scores over the constant reference, while preserving ranking. It does not strengthen the original temporal-order or negative-control claims. The four-step study can be reported with these limitations; they do not automatically require restarting it or launching more experiments. Additional follow-up work should use development data for selection and preserve the current results. The inspected test set cannot support an unqualified new confirmatory claim after tuning. Claims about an observed population would require appropriately governed observed data and external evaluation. The accepted simulator parameters and dataset stay frozen throughout this report.
+The calibration follow-up substantially corrects the raw probability scale and modestly improves point probability scores over the constant reference, while preserving ranking. It does not strengthen the original temporal-order or negative-control claims. The consolidated-feature run's static-model improvement is supported by paired cross-run intervals that exclude zero for both static models; these intervals condition on the two fixed fits, so they quantify the representation contrast within this simulator but exclude run-to-run training variance. The four-step study can be reported with these limitations; they do not automatically require restarting it or launching more experiments. Additional follow-up work should use development data for selection and preserve the current results. The inspected test set cannot support an unqualified new confirmatory claim after tuning. Claims about an observed population would require appropriately governed observed data and external evaluation. The accepted simulator parameters and dataset stay frozen throughout this report.

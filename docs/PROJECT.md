@@ -89,11 +89,49 @@ On 2026-10-24, the user accepted the parameter set and generated sample. The acc
 - **Data:** the 92,503,821-byte accepted dataset (`SHA-256: 6ec8bfc5...`) is fixed.
 - **Policy:** normal loading and training reject changed parameters or dataset bytes. A revision requires explicit authorization, a new audit, and a new acceptance record.
 
+## Consolidated feature dictionary
+
+The current static representation uses 18 aggregates derived only from pre-index background events (`-90 <= day < 0`). The consolidated dictionary below retains a smaller, literature-grounded set. No feature is selected from test metrics; retention decisions come from source events, window, transformation, and redundancy review.
+
+| Retained feature | Source events | Window | Transformation | Rationale | Redundancy note |
+| --- | --- | --- | --- | --- | --- |
+| `event_count` | background events | 90 days pre-index | count | Activity level / frequency | Retained baseline |
+| `total_amount` | background events | 90 days pre-index | sum of `amount` | Monetary level | Retained baseline |
+| `mean_amount` | background events | 90 days pre-index | mean of `amount` | Central monetary tendency | Retained baseline |
+| `std_amount` | background events | 90 days pre-index | population std of `amount` | Monetary variability / stability | Retained baseline |
+| `min_amount` | background events | 90 days pre-index | min of `amount` | Lower-bound spending | Candidate for removal if covered by quantile features |
+| `max_amount` | background events | 90 days pre-index | max of `amount` | Upper-bound spending | Candidate for removal if covered by quantile features |
+| `mean_gap_hours` | background events | 90 days pre-index | mean of successive `day` differences x24 | Transaction rhythm / regularity | Retained baseline |
+| `unique_counterparties` | background events | 90 days pre-index | count distinct `counterparty` | Relationship diversity | Retained baseline |
+| `incoming_share` | background events | 90 days pre-index | mean of `is_incoming` | Direction balance | Retained baseline |
+| `net_flow` | background events | 90 days pre-index | sum of signed amounts | Liquidity stress direction | Retained baseline |
+| `share_<category>` (8 columns) | background events | 90 days pre-index | category prevalence | Transaction-type composition | Retained; review for collinearity |
+
+Planned consolidated additions (to be defined before fitting, with full entries): recency of last event, inter-event gap variability, amount velocity between early and late windows, and payment-discipline indicators available from pre-index events only. Fields that duplicate an existing aggregate without adding a distinct window or transformation are dropped.
+
+Forbidden in all cases: borrower/loan/event IDs, labels, latent risk, archetypes, future events, index-loan amount, and any post-index information.
+
+An experimental implementation of the consolidated static representation is available in `src/scripts/features.py`. It is intentionally outside the frozen generator sources and does not alter the accepted dataset identity or default pipeline.
+
+## Graph feasibility gate
+
+A GNN is permitted only if all of the following hold:
+
+- Nodes: borrowers and/or synthetic counterparties represented only by pre-index, non-identifying aggregate node features.
+- Edges: causal pre-index transaction links only (`-90 <= day < 0`), with a fixed temporal cutoff at day 0.
+- Counterparty linkage: synthetic local counterparty pools only; no cross-borrower identifiers or real account identities.
+- Anti-leakage checks: no future events, no labels, no index-loan amount, no outcome-derived state, and no post-index edges.
+- Source: a documented graph-learning or financial-network reference (e.g., Kipf and Welling, 2017) must justify the construction.
+
+If the accepted data cannot support this without identifiers, post-index information, or an implausible graph construction, the GNN is excluded and the reason is reported. This is a legitimate outcome, not a failure to complete the study.
+
+**Decision (2026-11-11): excluded.** The accepted data use a separate synthetic counterparty pool for each borrower (`counterparty_pool_size=32`, uniform local pool, no cross-borrower network). There are no shared counterparty nodes or cross-borrower edges, so a relational graph would be an implausible construction rather than a causal pre-index network. No GNN implementation or results are produced.
+
 ## Reproducibility and execution
 
 - **Environment:** Python 3.13; `uv sync --group dev`.
-- **Entrypoints:** `python dataset.py` and `python train.py`.
-- **Checks:** `python -m pytest -q`, `tests/smoke.py`, and `tests/pilot.py`.
+- **Entrypoints:** `uv run dataset.py` and `uv run train.py`.
+- **Checks:** `uv run pytest -q`, `uv run python tests/smoke.py`, and `uv run python tests/pilot.py`.
 - **Remote execution:** existing WSL/Google Colab helpers are retained only to reproduce the recorded comparison or perform an explicitly authorized follow-up. They are infrastructure, not a new research objective.
 
 ## Archive and retirement

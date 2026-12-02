@@ -28,7 +28,7 @@ Ensure the final text reads as a planned, single-pass study rather than a chrono
 
 The user-facing workflow is dataset.py followed by train.py, both with no arguments. Default seed is 42. Do not reintroduce profile/scenario selection or per-user/dataset directory trees. There is one source dataset, data/yara_telecel_dump.csv.gz, containing all generated event rows. Run outputs belong in artifacts/. Tests use temporary datasets.
 
-Use Python 3.13 and .venv/Scripts/python.exe. Dependencies are managed through pyproject.toml and uv.lock. Read README.md, docs/PROJECT.md, and docs/EXPERIMENT.md. Run .venv/Scripts/python.exe -m pytest -q; smoke/pilot integration entrypoints live in tests/.
+Use `uv run` (Python 3.13); dependencies are managed through pyproject.toml and uv.lock. Read README.md, docs/PROJECT.md, and docs/EXPERIMENT.md. Run `uv run pytest -q`; smoke/pilot integration entrypoints live in tests/.
 
 Generated records must be identified as simulated alternative mobile-money transaction data, never observed or anonymized customer data. Static, temporal, and relational representation advantages are hypotheses; do not sort histories by risk, leak outcomes, tune from test metrics or force a required winner/AUC. Freeze data assumptions before running the comparison. Keep identical shared histories and borrower splits across models; fit scalers/class weights on inner-train only. Implement a GNN only after the graph-feasibility gate in docs/EXPERIMENT.md passes.
 

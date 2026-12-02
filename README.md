@@ -23,16 +23,15 @@ The study follows a deductive, four-step process:
 4. **Analyze Results**: Evaluate held-out performance, probability calibration, and temporal dependencies.
 
 ## Quick Start
-Requires Python 3.13. Install dependencies with `uv sync --group dev`.
+Requires Python 3.13. Sync dependencies with `uv sync --group dev`.
 
 ```powershell
 # Generate/Verify Dataset
-& .\.venv\Scripts\python.exe dataset.py
+uv run dataset.py
 
 # Train Models & Evaluate
-& .\.venv\Scripts\python.exe train.py
+uv run train.py
 ```
-
 ## Data & Frozen Contract
 The current dataset and parameters are frozen in `src/configs/accepted_dataset.json`. Training verifies the exact parameter, generator, and dataset hashes before loading.
 
@@ -41,9 +40,9 @@ Models are evaluated using Average Precision (primary) and ROC-AUC (secondary). 
 
 ## Testing
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest -q
-& .\.venv\Scripts\python.exe tests/smoke.py
-& .\.venv\Scripts\python.exe tests/pilot.py
+uv run pytest -q
+uv run python tests/smoke.py
+uv run python tests/pilot.py
 ```
 
 ## Infrastructure

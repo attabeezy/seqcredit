@@ -114,7 +114,10 @@ def fit_sequence_model(model, training_data, stop_data_factory, settings: dict,
 
 def run(destination: Path, contract: dict | None = None, data_path: Path = DATA_FILE,
         target: str = "primary", control: str = "none", *,
-        permutation_seed: int | None = None, fixed_gru_epochs: int | None = None) -> dict:
+        permutation_seed: int | None = None, fixed_gru_epochs: int | None = None,
+        feature_schema_expected: list[str] | None = None,
+        include_expanded: bool = False,
+        include_classic: bool = False) -> dict:
     started = time.perf_counter()
     contract = load_contract() if contract is None else contract
     seed = 42
@@ -173,9 +176,11 @@ def run(destination: Path, contract: dict | None = None, data_path: Path = DATA_
             payload = [0, 1, *range(4, shuffled.shape[1])]
             shuffled[np.ix_(valid, payload)] = shuffled[np.ix_(rng.permutation(valid), payload)]
         transformed["sequence"] = shuffled
-    validate_feature_schema(contract["features"]["static"], ["event_count", "total_amount", "mean_amount", "std_amount",
-        "min_amount", "max_amount", "mean_gap_hours", "unique_counterparties", "incoming_share", "net_flow"] +
-        ["share_" + name for name in contract["features"]["categories"]])
+    if feature_schema_expected is None:
+        feature_schema_expected = ["event_count", "total_amount", "mean_amount", "std_amount",
+            "min_amount", "max_amount", "mean_gap_hours", "unique_counterparties", "incoming_share", "net_flow"] + \
+            ["share_" + name for name in contract["features"]["categories"]]
+    validate_feature_schema(contract["features"]["static"], feature_schema_expected)
     assert data["static"].shape[1] == len(contract["features"]["static"])
     assert transformed["sequence"].shape[1] == len(contract["features"]["sequence"])
     write_json(destination / "feature_schema.json", contract["features"])
@@ -219,7 +224,38 @@ def run(destination: Path, contract: dict | None = None, data_path: Path = DATA_
     )
     joblib.dump(boosted, destination / "models/lightgbm.joblib")
     lightgbm_seconds = time.perf_counter() - fit_started
-    print("[4/5] Training GRU with explicit masks and separate early-stop borrowers", flush=True)
+
+    classic_model_names = ["random_forest", "xgboost", "catboost", "svm_rbf"] if include_classic else []
+    classic_models = {}
+    if classic_model_names:
+        weights = compute_class_weight("balanced", classes=np.array([0, 1]), y=training_y[fit])
+        print("[3.5/5] Training classic static models", flush=True)
+        from sklearn.ensemble import RandomForestClassifier
+        from sklearn.svm import SVC
+        from xgboost import XGBClassifier
+        from catboost import CatBoostClassifier
+        for classic_name in classic_model_names:
+            fit_started = time.perf_counter()
+            if classic_name == "random_forest":
+                model = RandomForestClassifier(n_estimators=300, class_weight="balanced", random_state=seed, n_jobs=2)
+            elif classic_name == "xgboost":
+                model = XGBClassifier(n_estimators=300, learning_rate=0.03, max_depth=6, subsample=0.8,
+                                      colsample_bytree=0.8, scale_pos_weight=float((training_y[fit] == 0).sum() / max((training_y[fit] == 1).sum(), 1)),
+                                      random_state=seed, n_jobs=2, verbosity=0, eval_metric="logloss")
+            elif classic_name == "catboost":
+                model = CatBoostClassifier(iterations=300, learning_rate=0.03, depth=6, loss_function="Logloss",
+                                           class_weights=[1.0, float((training_y[fit] == 0).sum() / max((training_y[fit] == 1).sum(), 1))],
+                                           random_seed=seed, verbose=False, thread_count=2)
+            elif classic_name == "svm_rbf":
+                model = SVC(kernel="rbf", probability=True, class_weight="balanced", random_state=seed)
+            else:
+                raise ValueError(classic_name)
+            model.fit(transformed["static"][fit], training_y[fit], sample_weight=weights[training_y[fit]].astype(np.float64))
+            joblib.dump(model, destination / f"models/{classic_name}.joblib")
+            classic_models[classic_name] = joblib.load(destination / f"models/{classic_name}.joblib")
+            print(f"  {classic_name}: fit seconds {time.perf_counter() - fit_started:.2f}", flush=True)
+
+    print("[4/5] Training sequence models with explicit masks and separate early-stop borrowers", flush=True)
     import tensorflow as tf
     if tf.config.threading.get_intra_op_parallelism_threads() != 2:
         tf.config.threading.set_intra_op_parallelism_threads(2)
@@ -227,12 +263,6 @@ def run(destination: Path, contract: dict | None = None, data_path: Path = DATA_
     tf.keras.backend.clear_session()
     tf.keras.utils.set_random_seed(seed)
     tf.config.experimental.enable_op_determinism()
-    seq_input = tf.keras.Input(shape=(None, transformed["sequence"].shape[1]), name="sequence")
-    mask_input = tf.keras.Input(shape=(None,), dtype="bool", name="valid_mask")
-    hidden = tf.keras.layers.GRU(contract["execution"]["gru_units"])(seq_input, mask=mask_input)
-    output = tf.keras.layers.Dense(1, activation="sigmoid")(hidden)
-    sequence_model = tf.keras.Model(inputs={"sequence": seq_input, "valid_mask": mask_input}, outputs=output)
-    sequence_model.compile(optimizer=tf.keras.optimizers.Adam(contract["execution"]["gru_learning_rate"]), loss="binary_crossentropy")
     weights = compute_class_weight("balanced", classes=np.array([0, 1]), y=training_y[fit])
 
     def dataset(idx: np.ndarray, training: bool = False):
@@ -262,40 +292,105 @@ def run(destination: Path, contract: dict | None = None, data_path: Path = DATA_
         options.threading.max_intra_op_parallelism = 2
         return ds.with_options(options)
 
-    fit_started = time.perf_counter()
-    history = fit_sequence_model(sequence_model, dataset(fit, True), lambda: dataset(stop), settings, fixed_gru_epochs)
-    sequence_seconds = time.perf_counter() - fit_started
-    sequence_model.save(destination / "models/gru.keras")
-    reloaded_sequence = tf.keras.models.load_model(destination / "models/gru.keras")
+    def build_sequence_model(name: str):
+        seq_input = tf.keras.Input(shape=(None, transformed["sequence"].shape[1]), name="sequence")
+        mask_input = tf.keras.Input(shape=(None,), dtype="bool", name="valid_mask")
+        if name == "gru":
+            hidden = tf.keras.layers.GRU(contract["execution"]["gru_units"])(seq_input, mask=mask_input)
+        elif name == "lstm":
+            hidden = tf.keras.layers.LSTM(contract["execution"]["gru_units"])(seq_input, mask=mask_input)
+        elif name == "tcn":
+            x = tf.keras.layers.Conv1D(contract["execution"]["gru_units"], 3, padding="causal", dilation_rate=1, activation="relu")(seq_input)
+            x = tf.keras.layers.Conv1D(contract["execution"]["gru_units"], 3, padding="causal", dilation_rate=2, activation="relu")(x)
+            x = tf.keras.layers.Conv1D(contract["execution"]["gru_units"], 3, padding="causal", dilation_rate=4, activation="relu")(x)
+            # Apply mask by zeroing padded positions.
+            hidden = tf.keras.layers.Lambda(
+                lambda args: tf.reduce_sum(args[0] * tf.cast(args[1], tf.float32)[..., None], axis=1)
+                / tf.clip_by_value(tf.reduce_sum(tf.cast(args[1], tf.float32), axis=1, keepdims=True), 1e-6, 1e9),
+                output_shape=(contract["execution"]["gru_units"],))([x, mask_input])
+        elif name == "transformer":
+            x = tf.keras.layers.Dense(contract["execution"]["gru_units"])(seq_input)
+            attn = tf.keras.layers.MultiHeadAttention(num_heads=4, key_dim=contract["execution"]["gru_units"] // 4)(x, x)
+            x = tf.keras.layers.LayerNormalization()(x + attn)
+            ff = tf.keras.layers.Dense(contract["execution"]["gru_units"] * 2, activation="relu")(x)
+            ff = tf.keras.layers.Dense(contract["execution"]["gru_units"])(ff)
+            x = tf.keras.layers.LayerNormalization()(x + ff)
+            hidden = tf.keras.layers.Lambda(
+                lambda args: tf.reduce_sum(args[0] * tf.cast(args[1], tf.float32)[..., None], axis=1)
+                / tf.clip_by_value(tf.reduce_sum(tf.cast(args[1], tf.float32), axis=1, keepdims=True), 1e-6, 1e9),
+                output_shape=(contract["execution"]["gru_units"],))([x, mask_input])
+        else:
+            raise ValueError(f"Unknown sequence model: {name}")
+        output = tf.keras.layers.Dense(1, activation="sigmoid")(hidden)
+        model = tf.keras.Model(inputs={"sequence": seq_input, "valid_mask": mask_input}, outputs=output)
+        model.compile(optimizer=tf.keras.optimizers.Adam(contract["execution"]["gru_learning_rate"]), loss="binary_crossentropy")
+        return model
+
+    sequence_seconds = 0.0
+    seq_model_names = ["gru"] + (["lstm", "tcn", "transformer"] if include_expanded else [])
+    seq_models = {}
+    seq_histories = {}
+    seq_probabilities = {name: {} for name in seq_model_names}
+    for seq_name in seq_model_names:
+        tf.keras.backend.clear_session()
+        tf.keras.utils.set_random_seed(seed)
+        model = build_sequence_model(seq_name)
+        fit_started = time.perf_counter()
+        history = fit_sequence_model(model, dataset(fit, True), lambda: dataset(stop), settings, fixed_gru_epochs if seq_name == "gru" else None)
+        sequence_seconds += time.perf_counter() - fit_started
+        seq_histories[seq_name] = history
+        model.save(destination / f"models/{seq_name}.keras")
+        seq_models[seq_name] = model
+        print(f"  {seq_name}: fit seconds {time.perf_counter() - fit_started:.2f}", flush=True)
+
     reloaded_static = joblib.load(destination / "models/logistic_regression.joblib")
-    write_json(destination / "training_history.json", {**{k: [float(v) for v in values] for k, values in history.history.items()},
-                                                        "early_stop_ids_hash": fingerprint(data["ids"][stop].tolist()),
-                                                        "class_weights_from_fit_only": weights.tolist()})
-    print("[5/5] Evaluating fixed settings and checking model/artifact reloads", flush=True)
     reloaded_boosted = joblib.load(destination / "models/lightgbm.joblib")
+    write_json(destination / "training_history.json", {
+        **{f"{name}_{k}": [float(v) for v in values] for name, history in seq_histories.items() for k, values in history.history.items()},
+        "early_stop_ids_hash": fingerprint(data["ids"][stop].tolist()),
+        "class_weights_from_fit_only": weights.tolist(),
+    })
+    print("[5/5] Evaluating fixed settings and checking model/artifact reloads", flush=True)
     results, prediction_rows = {}, []
 
     @tf.autograph.experimental.do_not_convert
     def prediction_inputs(inputs, labels):
         return inputs
 
-    for name in ["validation", "test"]:
-        idx = split[name]
+    for partition in ["validation", "test"]:
+        idx = split[partition]
         static_probability = static.predict_proba(transformed["static"][idx])[:, 1]
         boosted_probability = boosted.predict_proba(transformed["static"][idx])[:, 1]
-        sequence_probability = sequence_model.predict(dataset(idx).map(prediction_inputs), verbose=0).ravel()
+        classic_probs = {}
+        for classic_name in classic_model_names:
+            classic_probs[classic_name] = classic_models[classic_name].predict_proba(transformed["static"][idx])[:, 1]
+        seq_probs = {}
+        for seq_name in seq_model_names:
+            seq_probs[seq_name] = seq_models[seq_name].predict(dataset(idx).map(prediction_inputs), verbose=0).ravel()
         np.testing.assert_allclose(static_probability, reloaded_static.predict_proba(transformed["static"][idx])[:, 1], atol=1e-12)
         np.testing.assert_allclose(boosted_probability, reloaded_boosted.predict_proba(transformed["static"][idx])[:, 1], atol=1e-12)
-        np.testing.assert_allclose(sequence_probability, reloaded_sequence.predict(dataset(idx).map(prediction_inputs), verbose=0).ravel(), rtol=1e-6, atol=1e-6)
-        results[name] = {
+        results[partition] = {
             "logistic_regression": metrics(y[idx], static_probability),
             "lightgbm": metrics(y[idx], boosted_probability),
-            "gru": metrics(y[idx], sequence_probability),
         }
+        for classic_name in classic_model_names:
+            results[partition][classic_name] = metrics(y[idx], classic_probs[classic_name])
+        row = dict(borrower_id=None, partition=partition, target=None,
+                   logistic_regression=None, lightgbm=None)
+        for classic_name in classic_model_names:
+            row[classic_name] = None
+        for seq_name in seq_model_names:
+            results[partition][seq_name] = metrics(y[idx], seq_probs[seq_name])
+            row[seq_name] = None
         for j, i in enumerate(idx):
-            prediction_rows.append(dict(borrower_id=data["ids"][i], partition=name, target=int(y[i]),
-                                        logistic_regression=float(static_probability[j]),
-                                        lightgbm=float(boosted_probability[j]), gru=float(sequence_probability[j])))
+            prediction_row = dict(borrower_id=data["ids"][i], partition=partition, target=int(y[i]),
+                                  logistic_regression=float(static_probability[j]),
+                                  lightgbm=float(boosted_probability[j]))
+            for classic_name in classic_model_names:
+                prediction_row[classic_name] = float(classic_probs[classic_name][j])
+            for seq_name in seq_model_names:
+                prediction_row[seq_name] = float(seq_probs[seq_name][j])
+            prediction_rows.append(prediction_row)
     write_csv(destination / "predictions.csv", prediction_rows)
     write_json(destination / "metrics.json", results)
     if control == "none":

@@ -1,0 +1,16 @@
+{
+  "id": "attabeezy/seqcredit-consolidated",
+  "title": "seqcredit-consolidated",
+  "code_file": "main.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "attabeezy/seqcredit-data",
+    "attabeezy/seqcredit-code-flat"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
