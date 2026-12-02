@@ -15,6 +15,7 @@ dependencies = [
     "tensorflow",
     "joblib",
     "catboost>=1.2.10",
+    "xgboost>=3.3.0",
 ]
 
 [project.optional-dependencies]
