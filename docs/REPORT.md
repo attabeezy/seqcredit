@@ -191,7 +191,7 @@ Because both runs share the same frozen borrower splits, labels and unchanged GR
 
 All four intervals exclude zero. The GRU is unchanged between the runs (AP 0.0978 [0.0766, 0.1322] and ROC-AUC 0.6787 [0.6403, 0.7173] in both), as expected from its identical sequence inputs. These intervals condition on both fixed fits: they quantify borrower-sampling uncertainty about the representation contrast and include no adjustment for multiple comparisons or run-to-run training variance.
 
-Limitations: this is a single exploratory run on a previously inspected synthetic test set; it does not resolve the negative-control concern, and the GRU-versus-logistic-regression AP interval within the consolidated run still spans zero. The cross-run intervals above condition on the two fixed fits and exclude run-to-run training variance. The GNN remains excluded because the accepted data provide only per-borrower counterparty pools with no cross-borrower network. A Kaggle T4 run reproduced the same calibrated metrics and validation-passed artifacts (`kaggle_output/artifacts/20261111T105840Z-bf5126ca`).
+Limitations: this is a single exploratory run on a previously inspected synthetic test set; it does not resolve the negative-control concern, and the GRU-versus-logistic-regression AP interval within the consolidated run still spans zero. The cross-run intervals above condition on the two fixed fits and exclude run-to-run training variance. The GNN remains excluded because the accepted data provide only per-borrower counterparty pools with no cross-borrower network. A Kaggle T4 run reproduced the same calibrated metrics and validation-passed artifacts (`kaggle/output/artifacts/20261111T105840Z-bf5126ca`).
 
 ## Expanded temporal-model comparison
 

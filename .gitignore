@@ -17,5 +17,5 @@ dist/
 .vscode/
 
 # Kaggle data and run outputs (large, kept local)
-/kaggle_data/
-/kaggle_output/
+/kaggle/data/
+/kaggle/output/
