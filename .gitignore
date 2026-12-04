@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+build/
+dist/
+/archive/
+/bulk-cleanup/
+/bulk-clean/
+/data/
+/artifacts/*
+!/artifacts/evaluate_comparison.py
+!/artifacts/comparison_plan.json
+*.log
+.idea/
+.vscode/
+
+# Kaggle data and run outputs (large, kept local)
+/kaggle/data/
+/kaggle/output/
