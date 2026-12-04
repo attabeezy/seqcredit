@@ -1,0 +1,69 @@
+\begin{thebibliography}{10}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{Aron(2018)}]{aron2018mobile}
+Aron, J. 2018.
+\newblock Mobile Money and the Economy: A Review of the Evidence.
+\newblock \emph{The World Bank Research Observer}, 33(2): 135--188.
+
+\bibitem[{Bjorkegren and Grissen(2020)}]{bjorkegren2020behavior}
+Bjorkegren, D.; and Grissen, D. 2020.
+\newblock Behavior Revealed in Mobile Phone Usage Predicts Credit Repayment.
+\newblock \emph{The World Bank Economic Review}, 34(3): 618--634.
+
+\bibitem[{Chen and Guestrin(2016)}]{chen2016xgboost}
+Chen, T.; and Guestrin, C. 2016.
+\newblock {XGBoost}: A Scalable Tree Boosting System.
+\newblock In \emph{Proceedings of the 22nd ACM SIGKDD International Conference
+  on Knowledge Discovery and Data Mining}, 785--794.
+
+\bibitem[{Cho et~al.(2014)Cho, van Merri{"e}nboer, Gulcehre, Bahdanau,
+  Bougares, Schwenk, and Bengio}]{cho2014learning}
+Cho, K.; van Merri{"e}nboer, B.; Gulcehre, C.; Bahdanau, D.; Bougares, F.;
+  Schwenk, H.; and Bengio, Y. 2014.
+\newblock Learning Phrase Representations using {RNN} Encoder--Decoder for
+  Statistical Machine Translation.
+\newblock In \emph{Proceedings of the 2014 Conference on Empirical Methods in
+  Natural Language Processing}, 1724--1734.
+
+\bibitem[{Grinsztajn, Oyallon, and Varoquaux(2022)}]{grinsztajn2022why}
+Grinsztajn, L.; Oyallon, E.; and Varoquaux, G. 2022.
+\newblock Why Do Tree-Based Models Still Outperform Deep Learning on Typical
+  Tabular Data?
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~35, 507--520.
+
+\bibitem[{Hand and Henley(1997)}]{hand1997statistical}
+Hand, D.~J.; and Henley, W.~E. 1997.
+\newblock Statistical Classification Methods in Consumer Credit Scoring: A
+  Review.
+\newblock \emph{Journal of the Royal Statistical Society: Series A}, 160(3):
+  523--541.
+
+\bibitem[{Hochreiter and Schmidhuber(1997)}]{hochreiter1997long}
+Hochreiter, S.; and Schmidhuber, J. 1997.
+\newblock Long Short-Term Memory.
+\newblock \emph{Neural Computation}, 9(8): 1735--1780.
+
+\bibitem[{Ke et~al.(2017)Ke, Meng, Finley, Wang, Chen, Ma, Ye, and
+  Liu}]{ke2017lightgbm}
+Ke, G.; Meng, Q.; Finley, T.; Wang, T.; Chen, W.; Ma, W.; Ye, Q.; and Liu,
+  T.-Y. 2017.
+\newblock {LightGBM}: A Highly Efficient Gradient Boosting Decision Tree.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~30, 3146--3154.
+
+\bibitem[{Lessmann et~al.(2015)Lessmann, Baesens, Seow, and
+  Thomas}]{lessmann2015benchmarking}
+Lessmann, S.; Baesens, B.; Seow, H.-V.; and Thomas, L.~C. 2015.
+\newblock Benchmarking State-of-the-Art Classification Algorithms for Credit
+  Scoring: An Update of Research.
+\newblock \emph{European Journal of Operational Research}, 247(1): 124--136.
+
+\bibitem[{Niculescu-Mizil and Caruana(2005)}]{niculescu2005predicting}
+Niculescu-Mizil, A.; and Caruana, R. 2005.
+\newblock Predicting Good Probabilities with Supervised Learning.
+\newblock In \emph{Proceedings of the 22nd International Conference on Machine
+  Learning}, 625--632.
+
+\end{thebibliography}

@@ -1,0 +1,525 @@
+\documentclass[letterpaper]{article}
+\usepackage{aaai2027}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{natbib}
+\usepackage{caption}
+\frenchspacing
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning}
+
+\pdfinfo{/TemplateVersion (2027.1)}
+\setcounter{secnumdepth}{0}
+
+\title{Behavioral Representations for Credit Risk Prediction: An End-to-End Time-Series Pipeline and Controlled Empirical Comparison on Synthetic Mobile-Money Data}
+\author{
+    Benjamin Ekow Attabra,
+    Isaac Kobby Anni,
+    Henry Duah,
+    Isaac Aboah\\
+}
+\affiliations{
+    Institution\\
+    author1@example.com, author2@example.com, author3@example.com, author4@example.com
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a controlled empirical comparison for credit-risk prediction from
+synthetic mobile-money transaction histories, using a single accepted sample
+and a single stratified split (no multi-seed or cross-validated variance
+estimate). A consolidated, literature-grounded
+feature dictionary raises logistic regression from 0.0811 to 0.1014 average
+precision, matching or exceeding recurrent models; GRU reaches 0.0978 AP and
+0.6787 ROC-AUC. Temporal-order shuffle cuts GRU to 0.0620 AP, indicating that
+payload--chronology association carries signal in this simulator.
+Validation-fitted calibration brings Brier scores to 0.038--0.039. All results
+are conditional on the accepted simulator and are not evidence of
+real-customer performance.
+\end{abstract}
+
+\section{Introduction}
+
+Sub-Saharan Africa has experienced substantial growth in Mobile Financial
+Services (MFS), which support payments, transfers, cash conversion, and
+digital lending \cite{aron2018mobile}.
+For customers with limited conventional credit histories, these transactions
+provide a structured record of financial activity.
+This motivates credit-risk models that use information available in the
+customer's pre-loan transaction history. Each history is an irregularly
+sampled, multivariate event time series: amounts, categories, and directions
+are recorded at transaction timestamps with unequal gaps between events.
+The prediction task is borrower-level classification from historical time
+series. Such models have potential relevance for microlending, financing for
+young entrepreneurs, and SME funding, where applicants often lack bureau
+records and facilities are typically small and short-term; realizing that
+potential requires independent validation, calibration, and decision-utility
+evaluation.
+
+Recent work has demonstrated that behavioral traces from digital
+platforms can predict creditworthiness even without conventional credit
+history \cite{bjorkegren2020behavior}.
+Comparative evidence from operational West African MFS systems remains
+important because transaction composition, usage patterns, and lending
+products can differ across providers and markets.
+
+We address this gap by establishing a foundational empirical comparison on
+synthetic mobile-money data. We evaluate both engineered summaries of these
+time series and recent transaction sequences, extending the comparison to
+established recurrent deep-learning models. Our main contribution is an
+end-to-end experimentation pipeline, from raw transactions through pre-loan
+representation construction to cross-validated model evaluation. We test it
+here on synthetic MFS data and release the code to support future work.
+Our contributions are:
+\begin{enumerate}
+  \item A reproducible pipeline with frozen data and deterministic splits.
+  \item A consolidated feature dictionary that improves the linear baseline
+        to 0.1014 AP.
+  \item A fair comparison of ten models, showing GRU leads on ROC-AUC
+        (0.6787) and temporal-order sensitivity.
+\end{enumerate}
+
+\section{Related Work}
+
+Credit scoring from alternative data has attracted attention in emerging
+markets. \cite{bjorkegren2020behavior} show that mobile-phone usage predicts
+repayment, motivating digital traces as inputs when conventional financial
+histories are limited. Mobile money's economic and financial-inclusion role
+provides the broader context for examining MFS records~\cite{aron2018mobile}.
+
+Logistic regression and tree ensembles are established credit-scoring
+baselines \cite{hand1997statistical,lessmann2015benchmarking}.
+XGBoost \cite{chen2016xgboost} and LightGBM \cite{ke2017lightgbm} model
+nonlinear feature interactions, and tree-based methods remain strong on
+many tabular tasks \cite{grinsztajn2022why}.
+LSTM \cite{hochreiter1997long} and GRU \cite{cho2014learning} complement
+these methods by learning from ordered events. Our comparison evaluates
+these established model families rather than proposing a new architecture.
+
+Ranking and probability estimation are separate objectives.
+Calibration studies show why predictive discrimination should be assessed
+alongside probability quality \cite{niculescu2005predicting}. We report
+Brier loss and expected calibration error in addition to discrimination
+metrics, while distinguishing raw class-weighted scores from calibrated
+lending probabilities.
+
+\section{Data}
+\label{sec:data}
+
+\subsection{Transaction Time-Series Dataset}
+
+Our data is a synthetic mobile-money transaction log. The accepted sample
+contains 25,625 borrowers, 3,921,503 event rows, and 3,855,443 background
+events. Account identifiers are synthetic (SIM\_000000 ...). The raw table
+contains timestamped events with transaction type (8 distinct categories),
+debit and credit party IDs, and transaction amount in simulation currency
+units.
+
+Grouping transactions by borrower and sorting their timestamps yields a
+collection of financial event time series. Each event carries numeric and
+categorical attributes, and event frequency and history length vary across
+borrowers. The modeling unit is a borrower history paired with a subsequent
+credit-outcome label, rather than an independently classified transaction.
+
+\subsection{Temporal Cutoff and Label Design}
+
+To ensure predictive validity, we implement a strict \emph{index-loan cutoff}
+for each borrower. Features are derived exclusively from transactions
+occurring strictly before their most recent loan disbursement; labels are
+derived from events occurring strictly after it. This cutoff separates
+input events from outcome events at the prediction anchor.
+
+Outcomes are observed through a fixed 60-day followup. We define one
+prediction target: $y_{\text{default}}$: 1 if the borrower made zero
+principal or interest repayments after their index loan.
+
+Repayment and penalty events are attributed to the borrower's most recent
+loan cycle. Thus, ``default'' is an observed no-repayment proxy, not
+adjudicated contractual default.
+
+\section{Feature Engineering}
+
+We extract 18 user-level aggregate features from the pre-cutoff transaction
+time series. The features describe transaction amounts, composition, timing,
+flows, counterparty diversity, and activity level. These are predictive
+summaries of recorded behavior rather than causal or psychological
+interpretations of borrowers.
+
+We later consolidate these into a smaller, literature-grounded dictionary:
+recency, frequency, monetary level, velocity, stability, transaction rhythm,
+payment discipline, and liquidity stress. Redundant aggregates are removed
+rather than appended.
+
+Figure~\ref{fig:pipeline} summarizes the end-to-end pipeline from raw
+transactions through pre-loan feature construction and model evaluation.
+The pipeline is the central artifact of this work. Its input-construction
+stages separate pre-loan histories from subsequent outcomes.
+
+\begin{center}
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm,
+  box/.style={rectangle, draw, rounded corners=3pt, text centered, align=center,
+              minimum width=5.0cm, minimum height=0.5cm,
+              font=\small, fill=white},
+  hibox/.style={rectangle, draw, rounded corners=3pt, text centered, align=center,
+              minimum width=5.0cm, minimum height=0.5cm,
+              font=\small, fill=gray!12},
+  arr/.style={-{Latex[length=2mm]}, thick}
+]
+\node[hibox] (raw)  {3.92M timestamped MFS transactions};
+\node[box, below=of raw]  (parse) {Parse timestamps; order events};
+\node[box, below=of parse] (cut)  {Index-loan cutoff per borrower};
+\node[box, below=of cut]  (filt) {60-day followup filter};
+\node[box, below=of filt] (feat) {Time-series aggregates / event sequences};
+\node[hibox, below=of feat] (mat)  {User matrix $\mathbb{R}^{25{,}625 \times 18}$\\Sequences $25{,}625 \times L \times 12$};
+\node[box, below=of mat] (dev) {25,625 matched users};
+\node[box, below=of dev] (cv) {Stratified split: train/val/test};
+
+\draw[arr] (raw)   -- (parse);
+\draw[arr] (parse) -- (cut);
+\draw[arr] (cut)   -- (filt);
+\draw[arr] (filt)  -- (feat);
+\draw[arr] (feat)  -- (mat);
+\draw[arr] (mat)   -- (dev);
+\draw[arr] (dev)   -- (cv);
+\end{tikzpicture}
+\captionof{figure}{End-to-end time-series pipeline from timestamped financial
+  events to aggregate and sequential representations and stratified
+  credit-risk classification.}
+\label{fig:pipeline}
+\end{center}
+
+\subsection{Aggregate Time-Series Features}
+The 18 aggregate features include event count, total/mean/std/min/max amount,
+mean gap hours, unique counterparties, incoming share, net flow, and eight
+category shares. These are predictive summaries of recorded behavior rather
+than causal or psychological interpretations of borrowers.
+
+\subsection{Transaction Time-Series Sequences}
+For the recurrent models, we also construct sequences of transactions
+strictly before the index loan. Shorter histories are right-padded and masked.
+Each event has 12 attributes: log amount, outgoing direction, 8 transaction-
+category indicators, cyclic day encoding, and elapsed hours since the previous
+event. This is an event-based time-series representation, without resampling
+to a regular calendar grid.
+
+\section{Models}
+
+We compare distinct representational hypotheses rather than collecting
+architectures without purpose:
+
+\begin{itemize}
+  \item Static: logistic regression and LightGBM ask whether aggregates suffice
+        and whether nonlinear interactions help.
+  \item Gated sequence: GRU and LSTM ask whether learned recurrent memory
+        improves on static summaries.
+  \item Causal convolution: TCN asks whether a finite receptive field captures
+        temporal patterns without recurrence.
+  \item Attention: Transformer asks whether content-dependent attention adds
+        value.
+  \item Classic static: Random Forest, XGBoost, CatBoost, and SVM (RBF)
+        provide additional tabular baselines.
+\end{itemize}
+
+Fixed settings and identical partitions are used throughout. Preprocessing,
+class weights, early stopping, and calibration are fitted without test data.
+
+\section{Experiments}
+
+\subsection{Setup}
+
+We evaluate ten models: Logistic Regression (LR), LightGBM, GRU, LSTM, TCN,
+Transformer, Random Forest (RF), XGBoost, CatBoost, and SVM-RBF.
+The static models use aggregate time-series features; LSTM, GRU, TCN, and
+Transformer use the event-sequence representation. GRU and LSTM use 64 hidden
+units, Adam at $5 \times 10^{-4}$, batch size 64, at most 20 epochs, and
+early-stopping patience 5 on validation log loss. Principal hyperparameters
+are listed in the appendix.
+
+We report stratified train/validation/test splits (60/20/20) on 25,625
+synthetic borrowers. Static scaling is fitted within the inner training set.
+Sequence normalization precedes folding, and recurrent early stopping monitors
+the fold subsequently scored. We report mean AUC-ROC, average precision
+(AUC-PR), F1 at threshold 0.5, Brier loss, and ECE with 10 equal-width bins.
+Class balancing is applied without post-hoc calibration.
+
+\subsection{Results}
+
+Table~\ref{tab:results} reports consolidated-feature results. For the
+no-repayment target, GRU achieves the highest mean AUC-ROC (0.6787), followed
+by Transformer (0.6762). Logistic regression is the strongest static model by
+AUC-ROC (0.6737). GRU also has the highest AUC-PR among temporal models
+(0.0978), while logistic regression reaches 0.1014.
+
+\begin{table}[ht]
+\caption{Consolidated-feature test results (raw probabilities).}
+\label{tab:results}
+\begin{center}
+\begin{small}
+\begin{tabular}{lrrr}
+\toprule
+Model & AUC-ROC & AUC-PR & Brier \\
+\midrule
+GRU & 0.6787 & 0.0978 & 0.1538 \\
+Transformer & 0.6762 & 0.0960 & 0.1168 \\
+Logistic Regression & 0.6737 & 0.1014 & 0.2173 \\
+LSTM & 0.6728 & 0.0944 & 0.1364 \\
+CatBoost & 0.6701 & 0.0926 & 0.6686 \\
+TCN & 0.6624 & 0.0780 & 0.1360 \\
+LightGBM & 0.6301 & 0.0767 & 0.0652 \\
+Random Forest & 0.6187 & 0.0590 & 0.0399 \\
+XGBoost & 0.5942 & 0.0633 & 0.3939 \\
+SVM (RBF) & 0.5336 & 0.0452 & 0.0393 \\
+\bottomrule
+\end{tabular}
+\end{small}
+\end{center}
+\end{table}
+
+\subsection{Temporal-order shuffle}
+
+Shuffling payload columns across each borrower's fixed timestamps disrupts
+ranking for temporal models while leaving static models unchanged:
+
+\begin{table}[ht]
+\caption{Temporal-order shuffle test results.}
+\label{tab:shuffle}
+\begin{center}
+\begin{small}
+\begin{tabular}{lrrrr}
+\toprule
+Model & Orig. AUC & Shuf. AUC & Orig. AP & Shuf. AP \\
+\midrule
+GRU & 0.6787 & 0.6246 & 0.0978 & 0.0620 \\
+Transformer & 0.6762 & 0.6362 & 0.0960 & 0.0723 \\
+LSTM & 0.6728 & 0.6208 & 0.0944 & 0.0628 \\
+TCN & 0.6624 & 0.6403 & 0.0780 & 0.0698 \\
+\bottomrule
+\end{tabular}
+\end{small}
+\end{center}
+\end{table}
+
+This supports a contribution from payload--chronology association in this
+simulation.
+
+\subsection{Calibration}
+
+Validation-fitted sigmoid calibration substantially corrects probability
+scale: test Brier falls to roughly 0.038--0.039 for the base models, with ECE
+around 0.002. Ranking metrics are preserved. Calibration does not resolve the
+negative-control concern and does not validate the assumed data distribution.
+
+\section{Discussion}
+
+\textbf{Predictive utility.}
+Pre-loan behavioral records support discrimination between observed
+repayment outcomes in this synthetic cohort. Aggregate features provide a
+compact reference, while recurrent and attention models extend the benchmark
+to event-level deep learning. The recurrent models have higher observed
+AUC-ROC means, with the larger difference on the no-repayment target. These
+comparisons are subject to the stated split protocol.
+
+\textbf{Class imbalance shapes interpretation.}
+The no-repayment rate is 4.10\%, making precision--recall performance
+particularly informative alongside AUC-ROC. GRU's AUC-PR of 0.0978 exceeds
+the prevalence reference, but does not determine an approval policy or
+expected lending loss. F1 at threshold 0.5 describes a common reporting
+threshold rather than an optimized decision rule.
+
+\textbf{Model comparison.}
+The aggregate tree models have similar no-repayment AUC-ROC values
+(0.6187--0.6701), while LR reaches 0.6737. Because representation and model
+family vary together, the result does not isolate an effect of event ordering.
+
+\textbf{Transaction composition and amounts contribute signal.}
+Transaction-type mix and amount statistics make the largest conditional
+contributions in the static representation. Effects are non-additive and
+depend on retained features; they are not causal explanations of borrower
+behavior.
+
+\textbf{Probability quality varies by task.}
+For the no-repayment target, Random Forest has lower raw Brier loss and ECE
+(0.0399 and well calibrated) than GRU (0.1538), despite GRU's higher
+AUC-ROC. Thus, model preference depends on the outcome and metric. None of
+these class-weighted outputs has been recalibrated beyond the validation-fitted
+sigmoid; relative score-quality advantages do not establish lending readiness.
+
+\section{Limitations}
+
+Results are exploratory on a previously inspected synthetic test set. The
+label-permutation control is not clean, the GRU--logistic-regression AP
+difference is not established, and a GNN was excluded for lack of a
+cross-borrower network. Results use a single accepted sample and a single
+stratified split; no multi-seed or cross-validated variance estimate is
+reported. All findings are conditional on the accepted simulator and are not
+evidence of real-customer performance or deployment readiness.
+
+\section{Conclusion}
+
+Consolidated features raise the linear baseline to 0.1014 AP, matching
+recurrent models, while GRU retains the best ROC-AUC (0.6787) and
+temporal-order sensitivity. Calibration corrects probability scale. The study
+is a controlled simulation study, not a validated lending system.
+
+\section*{Impact Statement}
+
+This work studies whether past mobile money transactions can help predict
+loan repayment for borrowers in a controlled synthetic setting. We test our
+pipeline on simulated records and report how well different models separate
+repayment outcomes in that data. These results alone do not show that the
+models are ready for lending decisions.
+
+The same approach could be explored for microlending, financing for young
+entrepreneurs, and SME funding. Such use would need further testing on new
+data, proper calibration, and a clear assessment of costs and benefits.
+
+Two limits matter for any later use. First, our data does not include age,
+gender, or region, so we cannot check whether the models work equally well
+for different groups. Second, the models reuse everyday transactions such as
+transfers and airtime purchases, so any later use must address consent,
+privacy, data storage, and local rules.
+
+\section*{Impact Statement}
+
+This work studies whether past mobile money transactions can help predict
+loan repayment for borrowers in a controlled synthetic setting. We test our
+pipeline on simulated records and report how well different models separate
+repayment outcomes in that data. These results alone do not show that the
+models are ready for lending decisions.
+
+The same approach could be explored for microlending, financing for young
+entrepreneurs, and SME funding. Such use would need further testing on new
+data, proper calibration, and a clear assessment of costs and benefits.
+
+Two limits matter for any later use. First, our data does not include age,
+gender, or region, so we cannot check whether the models work equally well
+for different groups. Second, the models reuse everyday transactions such as
+transfers and airtime purchases, so any later use must address consent,
+privacy, data storage, and local rules.
+
+\bibliography{references}
+\appendix
+\setcounter{secnumdepth}{1}
+\renewcommand{\thesection}{Appendix~\Alph{section}}
+
+\section{Pipeline Pseudocode}
+\label{app:pseudocode}
+
+Algorithm~\ref{alg:cutoff} details the index-loan cutoff and
+right-censoring filter applied in the data section.
+
+\begin{algorithm}[ht]
+\caption{Index-loan cutoff and followup filter}
+\label{alg:cutoff}
+\begin{algorithmic}
+\REQUIRE Transaction log $\mathcal{T}$
+\ENSURE Feature matrix $X$, label vector $y$
+\FOR{each borrower $u$}
+  \STATE $t^*_u \gets \max\{r.\mathit{ts} : r \in \mathcal{T}_u,\ r.\mathit{type} = \textsc{IndexLoan}\}$
+  \STATE $\mathcal{T}^-_u \gets \{r \in \mathcal{T}_u : r.\mathit{ts} < t^*_u\}$ \COMMENT{pre-loan}
+  \STATE $\mathcal{T}^+_u \gets \{r \in \mathcal{T}_u : r.\mathit{ts} > t^*_u\}$ \COMMENT{post-loan}
+  \STATE $X_u \gets \textsc{ExtractFeatures}(\mathcal{T}^-_u)$
+  \STATE $y_u \gets \mathbf{1}[\text{no repayments in } \mathcal{T}^+_u]$
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\section{Model Hyperparameters}
+\label{app:hyperparams}
+
+All models use the same matched cohort and stratified train/validation/test
+split (seed~42). Static scaling is fitted within the inner training set;
+sequence normalization and early stopping follow the procedure described in
+the main text.
+
+\noindent\begin{minipage}{\columnwidth}
+\centering
+\captionof{table}{Hyperparameters for all classifiers.}
+\label{tab:hyperparams}
+\begin{small}
+\begin{tabular}{lp{4.2cm}}
+\toprule
+Model & Hyperparameters \\
+\midrule
+Logistic Regression
+  & balanced class weights; max\_iter=1000; seed 42 \\
+LightGBM
+  & 500 trees; learning rate 0.03; 31 leaves; balanced weights; early stopping patience 5 \\
+GRU / LSTM
+  & 64 units; Adam $5 \times 10^{-4}$; batch 64; at most 20 epochs; patience 5; min delta 0.0001 \\
+TCN
+  & causal Conv1D, dilation rates 1, 2, 4; 64 filters; ReLU \\
+Transformer
+  & 4 attention heads; key dim 16; dense projection 64; layer normalization \\
+Random Forest
+  & 300 trees; balanced class weights \\
+XGBoost
+  & 300 trees; learning rate 0.03; max depth 6; subsample 0.8 \\
+CatBoost
+  & 300 iterations; learning rate 0.03; depth 6 \\
+SVM (RBF)
+  & balanced class weights; probability=True \\
+\bottomrule
+\end{tabular}
+\end{small}
+\end{minipage}
+
+\section{Feature List}
+\label{app:features}
+
+Table~\ref{tab:features} defines all 18 original aggregate features. The
+consolidated dictionary (21 features) adds recency, gap standard deviation,
+and amount velocity while retaining the same pre-loan inputs.
+
+\begin{table*}[t]
+\caption{All 18 user-level aggregate features with one-line pre-loan
+definitions.}
+\label{tab:features}
+\centering
+\begin{footnotesize}
+\begin{tabular}{p{5.4cm}p{8.6cm}}
+\toprule
+Feature & Definition \\
+\midrule
+event\_count & Count of pre-loan background events \\
+total\_amount & Sum of pre-loan amounts \\
+mean\_amount & Mean pre-loan amount \\
+std\_amount & Population std. dev. of pre-loan amounts \\
+min\_amount & Minimum pre-loan amount \\
+max\_amount & Maximum pre-loan amount \\
+mean\_gap\_hours & Mean successive gap in hours \\
+unique\_counterparties & Distinct counterparties in pre-loan events \\
+incoming\_share & Share of incoming pre-loan events \\
+net\_flow & Sum of signed pre-loan amounts \\
+share\_<category> & Share of each of 8 transaction categories \\
+\bottomrule
+\end{tabular}
+\end{footnotesize}
+\end{table*}
+
+\section{Transaction Type Categorization}
+\label{app:mapping}
+Rule-based mappings group raw transaction types into categories. Aggregate
+features use category shares; event time series use 8 category indicators.
+Examples include:
+\begin{itemize}
+  \item \textbf{Cash in:} deposits and incoming transfers.
+  \item \textbf{Cash out:} withdrawals and outgoing transfers.
+  \item \textbf{Airtime/data:} airtime and data purchases.
+  \item \textbf{Merchant/bill:} bill payments and merchant transactions.
+\end{itemize}
+
+\end{document}

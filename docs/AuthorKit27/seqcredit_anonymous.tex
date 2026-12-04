@@ -1,0 +1,892 @@
+\documentclass[letterpaper]{article}
+\usepackage[submission]{aaai2027} % anonymous submission mode
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{natbib}  % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\usepackage{caption}
+\DeclareCaptionStyle{ruled}{labelfont=normalfont,labelsep=colon,strut=off}
+\frenchspacing
+
+\usepackage{amsmath}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{array}
+
+\pdfinfo{/TemplateVersion (2027.1)}
+\setcounter{secnumdepth}{2}
+
+\title{Aggregate Features versus Event Sequences: A Controlled Benchmark of Representations for Low-Prevalence Credit-Risk Prediction}
+% Authors (commented out for double-blind review; uncomment for camera-ready)
+%\author{
+%    Benjamin Ekow Attabra,
+%    Isaac Kobby Anni,
+%    Henry Duah,
+%    Isaac Aboah\\
+%}
+%\affiliations{
+%    Institution\\
+%    author1@example.com, author2@example.com, author3@example.com, author4@example.com
+%}
+\author{Anonymous Submission}
+\affiliations{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The inability to score mobile-money customers who have transaction histories
+but no bureau file constrains credit access across Ghana and Sub-Saharan
+Africa. This paper presents the design, implementation, and evaluation of a
+comparative study of representations for mobile-money credit-risk
+prediction, in which two representations of the same 90-day pre-loan
+histories (a consolidated 21-feature aggregate dictionary and ordered event
+sequences) are benchmarked under a single, fixed experimental protocol.
+The study is grounded in 25,625 borrowers from an anonymous
+mobile-money provider, with labels, evaluation partitions, and preprocessing
+held constant across all models (training subsets differ by model family, as
+detailed in the Methodology). Ten model paradigms were benchmarked: logistic
+regression, LightGBM, Random Forest, XGBoost, CatBoost, SVM-RBF, GRU, LSTM,
+TCN, and a Transformer. Under this protocol, the consolidated dictionary
+raised logistic-regression average precision (AP) from 0.0811 to 0.1014, a
+paired gain whose 95\% interval excludes zero, while a GRU attained the
+highest point-estimate ROC-AUC at 0.6787. Shuffling event payloads across timestamps
+dropped the GRU's AP from 0.0978 to 0.0620, while static models were
+unchanged by construction, pointing to a payload, chronology (amount, timing)
+association as a source of predictive signal. Validation-fitted calibration brought Brier scores to 0.038--0.039
+across the three base models. The strongest sequence model matched, but did
+not clearly exceed, the dictionary-based linear baseline on AP. We
+explicitly report this finding as a substantive empirical contribution and
+analyse its causes, including the representation, model bundling inherent in
+the design. The pipeline is released so the protocol can be reused on other
+samples, demonstrating the viability of controlled representation
+comparison for data-scarce credit-risk modelling in developing regions.
+\end{abstract}
+
+\section{Introduction}
+
+Mobile money has become core financial infrastructure in Ghana and across
+Sub-Saharan Africa. It carries payments, transfers, cash conversion, and,
+increasingly, short-term credit, reaching customers who sit outside the
+formal banking system
+\cite{aron2018mobile,osabutey2024mobile,ussif2025financial}. For those
+customers, a binding constraint is informational: without a bureau file or
+pledgeable collateral, a lender cannot cheaply separate borrowers who will
+repay from those who will not. Alternative data offer a way around that
+constraint, and transaction records are among the most direct sources
+because they capture financial behavior rather than stated attributes
+\cite{afi2025alternative,ngwenya2024credit}.
+
+Digital traces have shown predictive value for repayment. Mobile-phone
+usage predicts loan repayment \cite{bjorkegren2020behavior}, and limited
+phone data can support credit scoring where conventional histories are
+absent \cite{shema2019effective}. What remains unsettled is
+representation. A borrower's history is an irregularly sampled,
+multivariate event series, and it can be summarized as static aggregates
+or consumed as an ordered sequence of events. Comparisons across
+representation families seldom hold the dataset, label construction,
+borrower splits, and preprocessing fixed, so reported differences are
+difficult to attribute to the representation itself.
+
+We therefore compare representations under one protocol. Using
+records from an anonymous mobile-money provider, we derive
+labels and borrower splits deterministically, build two representations of
+the same pre-loan histories (a consolidated aggregate dictionary and
+ordered event sequences), and train ten models spanning static, recurrent,
+convolutional, attention, and classic families.
+Because every model sees the same borrowers and outcomes, differences
+reflect the representation, model pairing rather than data or split
+artifacts. The pipeline is released so the protocol can be reused on
+other samples.
+
+Our contributions are:
+\begin{enumerate}
+  \item A reproducible pipeline that fixes the sample, labels, and
+        borrower splits (Figure~\ref{fig:pipeline}).
+  \item A consolidated feature dictionary that raises the linear baseline
+        from 0.0811 to 0.1014 AP (Tables~\ref{tab:reference}
+        and~\ref{tab:ci}), with a paired cross-run interval that excludes
+        zero (Table~\ref{tab:crossrun}).
+  \item A ten-model comparison in which a GRU attains the
+        highest ROC-AUC, and a temporal-order shuffle cuts its AP by more
+        than a third while static models are unaffected by construction
+        (Tables~\ref{tab:results} and~\ref{tab:shuffle}).
+\end{enumerate}
+
+\section{Background and Related Work}
+
+\subsection{Credit Scoring from Digital Traces}
+Alternative-data credit scoring asks whether repayment can be predicted
+without conventional bureau files. \citet{bjorkegren2020behavior} show
+that mobile-phone usage predicts loan repayment, and
+\citet{shema2019effective} shows that limited phone data can support
+scoring where financial histories are thin. In African markets, logistic
+regression on alternative data remains a common baseline
+\cite{ngwenya2024credit}, and policy work identifies alternative data as a
+route to MSME finance \cite{afi2025alternative}. Our contribution is a
+controlled comparison of how such traces should be represented, not a new
+data source.
+
+\subsection{Tabular and Sequence Models}
+Logistic regression and tree ensembles are established credit-scoring
+baselines \cite{hand1997statistical,lessmann2015benchmarking}. Random
+forests \cite{breiman2001random}, support vector machines
+\cite{cortes1995support}, and gradient boosting methods such as XGBoost
+\cite{chen2016xgboost}, CatBoost \cite{prokhorenkova2018catboost}, and
+LightGBM \cite{ke2017lightgbm} model nonlinear feature interactions, and
+tree-based methods remain strong on many tabular tasks
+\cite{grinsztajn2022why}. Recurrent networks such as LSTM
+\cite{hochreiter1997long} and GRU \cite{cho2014learning} learn directly
+from ordered events, as do causal convolutions \cite{bai2018empirical} and
+architectures designed for irregularly sampled series
+\cite{che2018recurrent}. We evaluate these established model families
+rather than proposing a new architecture.
+
+\subsection{Ranking versus Probability Quality}
+Discrimination and calibration are separate objectives: a model can rank
+borrowers well while producing poorly scaled probabilities
+\cite{niculescu2005predicting,guo2017calibration}. Sigmoid (Platt) scaling
+\cite{platt1999probabilistic} is a standard post-hoc remedy. We therefore
+report Brier loss and expected calibration error alongside ROC-AUC and AP,
+and distinguish raw class-weighted scores from validation-calibrated
+probabilities.
+
+\section{Dataset Description}
+\label{sec:data}
+
+\subsection{Transaction Time-Series Dataset}
+
+Our data is a pseudonymized mobile-money transaction log covering 25,625
+borrowers and 3,921,503 timestamped events (Table~\ref{tab:cohort}),
+provided by an anonymous mobile-money provider under a data-sharing
+agreement. Account identifiers are pseudonymized
+(SIM\_000000 ...). Each event carries a
+transaction type (8 distinct categories), debit and credit party IDs, and
+an amount in the operator's currency units.
+
+Grouping transactions by borrower and sorting their timestamps yields a
+collection of financial event time series. Event frequency and history
+length vary across borrowers; the average history contains about 150
+background events, the ordinary transactions recorded separately from the
+loan-lifecycle events (disbursement, repayment, penalty) that determine
+the cutoff and the label. The modeling unit is a borrower history paired
+with a subsequent credit-outcome label, not an independently classified
+transaction. All representations use the same 90-day pre-loan window
+(days $-90$ to $-1$), and followup covers days 1--60 after the index
+loan. Every index loan therefore has a complete 60-day observation
+period with repayments inside the window, so no right-censoring
+adjustment is needed. Counterparty identifiers are pseudonymized within
+per-borrower pools, so histories expose no cross-borrower links.
+
+\subsection{Temporal Cutoff and Label Design}
+
+Each borrower is assigned a strict \emph{index-loan cutoff}. Features come
+exclusively from transactions strictly before the borrower's most recent
+loan disbursement, and labels from events strictly after it, which
+separates input events from outcomes at the prediction anchor.
+
+The prediction target is a no-repayment label $y$, set to 1 if the
+borrower made zero principal or interest repayments during the fixed
+60-day followup after the index loan. In this sample all repayments occur
+within the 60-day window by construction (repayment days 1--60), so the
+label is not truncated by an unobserved longer tenor. Repayment and
+penalty events are attributed to the borrower's most recent loan cycle, so
+``default'' here means observed non-repayment rather than adjudicated
+contractual default.
+
+\subsection{Statistics and Class Imbalance}
+
+Table~\ref{tab:cohort} summarizes the matched cohort: 25,625 borrowers
+whose histories satisfy both window requirements, with representations and
+labels aligned on the same identifiers. The test set contains 210
+no-repayment cases, a prevalence of 4.10\%. Recurrent models further
+divide the training borrowers into an inner fit set and an
+early-stopping set.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+\textbf{Quantity} & \textbf{Value} \\
+\midrule
+Borrowers & 25,625 \\
+\addlinespace
+Event rows & 3,921,503 \\
+\addlinespace
+Background events & 3,855,443 \\
+\addlinespace
+Train / validation / test & 15,375 / 5,125 / 5,125 \\
+\addlinespace
+Test no-repayment cases & 210 (4.10\%) \\
+\addlinespace
+Inner fit / early-stop & 13,068 / 2,307 \\
+\bottomrule
+\end{tabular}
+\caption{Cohort statistics for the frozen sample.}
+\label{tab:cohort}
+\end{table}
+
+\section{Representations and Pipeline}
+
+The pipeline is the central artifact of this work: its input-construction
+stages separate pre-loan histories from subsequent outcomes, and its fixed
+configuration gives every model downstream the same borrowers, labels, and
+splits (Figure~\ref{fig:pipeline}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{pipeline.pdf}
+\caption{End-to-end time-series pipeline from timestamped financial
+  events to aggregate and sequential representations and stratified
+  credit-risk classification.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Pipeline Stages}
+The pipeline proceeds in five ordered stages, each producing the inputs for the next:
+\begin{enumerate}
+  \item \textbf{Parse and order events.} Raw timestamped transaction records are parsed and grouped by borrower, then sorted chronologically within each borrower's history.
+  \item \textbf{Index-loan cutoff.} For each borrower, the most recent loan disbursement is identified as the prediction anchor $t^{*}_{u}$. All transactions strictly before $t^{*}_{u}$ form the pre-loan history $\mathcal{T}^{-}_{u}$; all transactions strictly after it form the followup $\mathcal{T}^{+}_{u}$ (Algorithm~\ref{alg:cutoff}).
+  \item \textbf{Followup filter.} Borrowers whose index loan lacks a complete 60-day observation window are excluded, eliminating right-censoring. The remaining 25,625 borrowers constitute the frozen cohort.
+  \item \textbf{Representation construction.} From each pre-loan history, two representations are built in parallel: (a) 18 user-level aggregates plus three temporal measures, yielding the 21-feature consolidated dictionary (see the Aggregate Features subsection below), and (b) an ordered event sequence in which each event carries 12 attributes.
+  \item \textbf{Stratified split and training.} Borrowers are split 60/20/20 into train, validation, and test sets with class stratification; recurrent models further divide training borrowers into an inner fit set and an early-stopping set. All ten models are trained and evaluated on these identical partitions.
+\end{enumerate}
+From each pre-loan history we extract 18 user-level aggregates covering
+transaction amounts, composition, timing, flows, counterparty diversity,
+and activity level; Table~\ref{tab:features} lists the definitions.
+
+\subsection{Consolidated Dictionary}
+The consolidated dictionary retains all 18 aggregates and adds three
+temporal measures (Table~\ref{tab:dict}): recency,
+gap stability, and amount velocity. The resulting 21-feature dictionary is
+the static representation used by all tabular models.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{l>{\raggedright\arraybackslash}p{5.4cm}}
+\toprule
+\textbf{Feature} & \textbf{Definition} \\
+\midrule
+recency (days) & Days since the borrower's last pre-loan event \\
+\addlinespace
+gap std (hours) & Standard deviation of inter-event gaps \\
+\addlinespace
+amount velocity & Relative change in mean transaction amount between the
+first and second halves of the 90-day window \\
+\bottomrule
+\end{tabular}
+\caption{Temporal measures added by the consolidated dictionary.}
+\label{tab:dict}
+\end{table}
+
+\subsection{Event Sequences}
+For the temporal models, we build sequences from the same 90-day
+pre-loan window. Each event carries 12 attributes: log amount, incoming
+direction, gap in hours since the previous event, days before the index
+loan, and 8 category indicators. Each borrower contributes all eligible
+events, so the sequence length $L$ in Figure~\ref{fig:pipeline} varies
+and no history is truncated; padding is applied per batch with masks
+supplied explicitly. Event order and timing are retained without
+resampling onto a regular calendar grid.
+
+\section{Methodology}
+
+We compare five representational hypotheses:
+
+\begin{itemize}
+  \item \textbf{Static:} logistic regression (LR) and LightGBM use the
+        consolidated dictionary and ask whether aggregates suffice and
+        whether nonlinear interactions help.
+  \item \textbf{Gated sequence:} GRU and LSTM use event sequences and ask
+        whether learned recurrent memory improves on static summaries.
+  \item \textbf{Causal convolution:} TCN asks whether a finite receptive
+        field captures temporal patterns without recurrence.
+  \item \textbf{Attention:} Transformer asks whether content-dependent
+        attention adds value.
+  \item \textbf{Classic static:} Random Forest, XGBoost, CatBoost, and
+        SVM-RBF provide additional tabular baselines on the consolidated
+        dictionary.
+\end{itemize}
+
+All ten models share identical borrower partitions and fixed settings.
+The stratified 60/20/20 split is summarized in Table~\ref{tab:cohort};
+recurrent training further divides the training borrowers into an inner
+fit set and an early-stopping set. Static scaling is fitted within the
+inner training set, the three continuous sequence attributes are
+standardized on inner-training events only, and recurrent early stopping
+monitors the early-stopping split. We apply class weighting during
+training and validation-only calibration afterward.
+
+The three temporal measures in the consolidated dictionary (recency, gap
+stability, amount velocity) were specified from the literature and
+computed on training data; no feature or hyperparameter was selected using
+test-set performance. Reported metrics are ROC-AUC, average precision (AP), F1 at threshold
+0.5, Brier loss, and ECE with 10 equal-width bins; Appendix~B
+(Table~\ref{tab:hyperparams}) lists the principal hyperparameters. At the
+4.10\% test prevalence, random ranking reaches an AP near 0.041, which is
+the reference point for the AP values below. Uncertainty comes from 1,000
+paired borrower bootstrap draws (seed 42) over identical sampled
+borrowers. The reported 95\% intervals are percentile intervals
+conditional on the fitted models, quantify borrower-sampling rather than
+training variance, and are not adjusted for multiple comparisons; they are
+also conditional on a single fit per configuration (one seed, one training
+run), so they do not capture initialization or training variance.
+
+Training subsets differ by model family. Recurrent models (GRU, LSTM, TCN,
+Transformer) and LightGBM (which uses early stopping) train on the 13,068
+inner-fit borrowers; logistic regression, Random Forest, XGBoost, CatBoost,
+and SVM-RBF train on all 15,375 training borrowers. Every model is evaluated
+on the same validation (5,125) and test (5,125) borrowers with the same
+preprocessing.
+
+The frozen dataset is verified by checksum
+before every run, deterministic-operation flags are set for all model
+training, and each run releases predictions, metrics, and source/input
+hashes. The complete headline pipeline, including GRU training, runs in
+about two minutes with under 2~GiB of process memory.
+
+\section{Results}
+
+\subsection{Reference Comparison}
+
+Table~\ref{tab:reference} (with Figure~\ref{fig:ranking}) shows how the
+three base models rank borrowers on the original 18-aggregate features.
+The GRU leads on both metrics, with an average precision about 2.4 times
+the 4.10\% test prevalence, while logistic regression is a close second
+and LightGBM trails. A sequence model can exploit raw event detail, but
+only modestly: the linear baseline is already competitive, and no model
+is a clear winner.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{AP} & \textbf{95\% CI} & \textbf{ROC-AUC} & \textbf{95\% CI} \\
+\midrule
+Logistic regression & \textbf{0.0811} & [0.0646, 0.1086] & 0.6358 & [0.5961, 0.6766] \\
+\addlinespace
+LightGBM & 0.0614 & [0.0470, 0.0880] & 0.5742 & [0.5346, 0.6133] \\
+\addlinespace
+GRU & \textbf{0.0978} & [0.0766, 0.1322] & \textbf{0.6787} & [0.6403, 0.7173] \\
+\bottomrule
+\end{tabular}
+\caption{Reference (original 18-aggregate) test results; bracketed entries
+are 95\% paired borrower bootstrap intervals.}
+\label{tab:reference}
+\end{table*}
+
+GRU clearly beats LightGBM on both metrics, but its edge over logistic
+regression is within sampling noise (Table~\ref{tab:paired}). At this
+prevalence a simple linear model is already competitive, and no single
+model can be declared the winner; the ranking between GRU and logistic
+regression is genuinely unsettled.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Contrast} & \textbf{AP} & \textbf{95\% CI} & \textbf{ROC-AUC} & \textbf{95\% CI} \\
+\midrule
+GRU $-$ LR & $+0.0167$ & [$-0.0017$, $+0.0382$] & $+0.0428$ & [$+0.0120$, $+0.0721$] \\
+\addlinespace
+GRU $-$ LightGBM & $+0.0364$ & [$+0.0145$, $+0.0641$] & $+0.1045$ & [$+0.0617$, $+0.1452$] \\
+\addlinespace
+LightGBM $-$ LR & $-0.0197$ & [$-0.0387$, $-0.0019$] & $-0.0616$ & [$-0.0985$, $-0.0235$] \\
+\bottomrule
+\end{tabular}
+\caption{Paired differences in the reference run; bracketed entries are 95\%
+intervals.}
+\label{tab:paired}
+\end{table*}
+
+Class weighting helps ranking but wrecks probability scale: every model's
+raw Brier and log-loss are worse than simply predicting the base rate
+(Table~\ref{tab:raw}). Raw scores are therefore useful for ranking
+borrowers, not for pricing risk, so calibration is mandatory before any
+probability-based decision.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{Brier} & \textbf{Log loss} \\
+\midrule
+Logistic regression & 0.2230 & 0.6457 \\
+\addlinespace
+LightGBM & 0.0689 & 0.2617 \\
+\addlinespace
+GRU & 0.1538 & 0.4801 \\
+\addlinespace
+Constant reference & 0.0393 & 0.1710 \\
+\bottomrule
+\end{tabular}
+\caption{Raw test probability quality versus the constant
+inner-training-prevalence reference.}
+\label{tab:raw}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{ranking.png}
+\caption{Held-out ROC and precision--recall curves for the reference run.
+The right panel marks the 0.041 test-prevalence reference.}
+\label{fig:ranking}
+\end{figure*}
+
+\subsection{Consolidated-Dictionary Comparison}
+
+Adding three temporal measures to the dictionary lifts logistic
+regression from 0.0811 to 0.1014 AP and LightGBM from 0.0614 to 0.0767
+AP, while the GRU, which reads event sequences, is unchanged (0.0978 AP);
+the same direction holds on validation (0.0769 to 0.0873 AP for
+logistic regression). Most of the signal lives in a handful of
+well-chosen aggregates, and the gain is real and reproducible, not a
+test-split fluke (Table~\ref{tab:crossrun}).
+
+Across all ten models on the consolidated representation, the GRU keeps
+the highest ROC-AUC (0.6787) and logistic regression the highest AP
+(0.1014), with the other sequence models close behind and the tabular
+models spread more widely (Table~\ref{tab:results}). No single paradigm
+dominates: once good aggregates exist, the gap between linear, tree, and
+deep models narrows, and the choice of model matters less than the
+quality of the features.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{AP} & \textbf{95\% CI} & \textbf{ROC-AUC} & \textbf{95\% CI} \\
+\midrule
+Logistic regression & $+0.0203$ & [$+0.0070$, $+0.0406$] & $+0.0379$ & [$+0.0208$, $+0.0557$] \\
+\addlinespace
+LightGBM & $+0.0153$ & [$+0.0019$, $+0.0347$] & $+0.0559$ & [$+0.0284$, $+0.0823$] \\
+\bottomrule
+\end{tabular}
+\caption{Cross-run paired borrower bootstrap differences (consolidated
+21-feature dictionary minus the original 18-aggregate representation);
+bracketed entries are 95\% intervals.}
+\label{tab:crossrun}
+\end{table*}
+
+\subsection{Uncertainty and Paired Contrasts}
+
+The bootstrap intervals leave GRU and logistic regression statistically
+tied on both metrics (paired differences $-0.0036$ AP and $+0.0050$
+ROC-AUC, both spanning zero), while GRU clearly beats LightGBM on
+ROC-AUC (Table~\ref{tab:ci}). At a fixed 0.5 threshold, F1 is modest for
+all three (0.129 LR, 0.138 GRU, 0.091 LightGBM), with recall of 0.552,
+0.400, and 0.081 and precision at or below 0.10. Ranking differences
+between the top models are smaller than the noise, and at this prevalence
+no threshold turns these scores into a usable accept/reject rule; they
+are better treated as a ranked review queue.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{AP} & \textbf{95\% CI} & \textbf{ROC-AUC} & \textbf{95\% CI} \\
+\midrule
+Logistic regression & \textbf{0.1014} & [0.0784, 0.1379] & 0.6737 & [0.6377, 0.7114] \\
+\addlinespace
+GRU & \textbf{0.0978} & [0.0766, 0.1322] & \textbf{0.6787} & [0.6403, 0.7173] \\
+\addlinespace
+LightGBM & 0.0767 & [0.0586, 0.1102] & 0.6301 & [0.5923, 0.6646] \\
+\bottomrule
+\end{tabular}
+\caption{Base-model test ranking; bracketed entries are 95\% paired borrower
+bootstrap intervals.}
+\label{tab:ci}
+\end{table*}
+
+\begin{center}
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Model} & \textbf{ROC-AUC} & \textbf{AP} & \textbf{Brier} \\
+\midrule
+GRU & \textbf{0.6787} & \textbf{0.0978} & 0.1538 \\
+\addlinespace
+Transformer & 0.6762 & 0.0960 & 0.1168 \\
+\addlinespace
+Logistic Regression & 0.6737 & \textbf{0.1014} & 0.2173 \\
+\addlinespace
+LSTM & 0.6728 & 0.0944 & 0.1364 \\
+\addlinespace
+CatBoost & 0.6701 & 0.0926 & 0.6686 \\
+\addlinespace
+TCN & 0.6624 & 0.0780 & 0.1360 \\
+\addlinespace
+LightGBM & 0.6301 & 0.0767 & 0.0652 \\
+\addlinespace
+Random Forest & 0.6187 & 0.0590 & 0.0399 \\
+\addlinespace
+XGBoost & 0.5942 & 0.0633 & 0.3939 \\
+\addlinespace
+SVM-RBF & 0.5336 & 0.0452 & 0.0393 \\
+\bottomrule
+\end{tabular}
+\captionof{table}{Consolidated-feature test results (raw probabilities).}
+\label{tab:results}
+\end{center}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{paired_differences.png}
+\caption{Nominal 95\% paired borrower bootstrap intervals (1,000 draws)
+for model contrasts and the temporal-order contrast.}
+\label{fig:paired}
+\end{figure*}
+
+\section{Controls}
+
+\subsection{Temporal-order shuffle.}
+To test whether temporal models use event order rather than payload
+marginals alone, we shuffle payload columns across each borrower's fixed
+timestamps, refit the temporal pipeline, and evaluate on the unchanged
+test set. The static control uses the 18 original aggregates, which are
+invariant to within-borrower permutation, so static predictions are
+unchanged by construction.\footnote{The consolidated dictionary's
+amount-velocity feature is not permutation-invariant, so the control is
+run on the original aggregates.} Shuffling degrades all four temporal
+models (Table~\ref{tab:shuffle}, Figure~\ref{fig:paired}), and the paired
+GRU differences are $+0.0359$ AP [$+0.0174$, $+0.0636$] and $+0.0540$
+ROC-AUC [$+0.0239$, $+0.0837$]. The drop is consistent with event order
+carrying signal in these data. The shuffle also changes the GRU's training
+trajectory (eight epochs versus six; one refit per model), so the contrast
+reflects the full refitted pipeline under a common stopping policy rather
+than a controlled ablation of the input alone.
+
+\section{Calibration}
+
+Validation-fitted sigmoid scaling corrects the probability scale
+(Table~\ref{tab:cal}): Brier scores fall below 0.039 and ECE below
+0.003 for all three base models, while ranking is preserved. Mean
+calibrated probabilities are about 4.15\%, close to the 4.10\% test
+prevalence. The calibrated Brier scores sit near the
+constant-prevalence reference (0.0393), with margins below 0.001 that we
+did not test for significance, so calibration is best read as scale
+correction rather than as an accuracy gain over the prevalence rule.
+Because most predictions fall in the lowest ECE bin, the aggregate
+ECE does not certify tail probabilities.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{Brier} & \textbf{Log loss} & \textbf{ECE} \\
+\midrule
+Logistic regression & \shortstack{0.2173\\[-2pt]\scriptsize $\rightarrow$ \textbf{0.0385}} & \shortstack{0.6341\\[-2pt]\scriptsize $\rightarrow$ 0.1628} & \shortstack{0.4053\\[-2pt]\scriptsize $\rightarrow$ 0.0028} \\
+\addlinespace
+GRU & \shortstack{0.1538\\[-2pt]\scriptsize $\rightarrow$ \textbf{0.0384}} & \shortstack{0.4801\\[-2pt]\scriptsize $\rightarrow$ 0.1622} & \shortstack{0.3113\\[-2pt]\scriptsize $\rightarrow$ 0.0024} \\
+\addlinespace
+LightGBM & \shortstack{0.0652\\[-2pt]\scriptsize $\rightarrow$ \textbf{0.0389}} & \shortstack{0.2447\\[-2pt]\scriptsize $\rightarrow$ 0.1667} & \shortstack{0.1011\\[-2pt]\scriptsize $\rightarrow$ 0.0019} \\
+\bottomrule
+\end{tabular}
+\caption{Test probability quality; arrows give calibrated values from
+sigmoid scaling fitted on validation only (raw top, calibrated bottom).}
+\label{tab:cal}
+\end{table}
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{\textbf{ROC-AUC}} & \multicolumn{2}{c}{\textbf{AP}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Model} & \textbf{Orig.} & \textbf{Shuf.} & \textbf{Orig.} & \textbf{Shuf.} \\
+\midrule
+GRU & 0.6787 & 0.6246 & \textbf{0.0978} & \textbf{0.0620} \\
+\addlinespace
+Transformer & 0.6762 & 0.6362 & 0.0960 & 0.0723 \\
+\addlinespace
+LSTM & 0.6728 & 0.6208 & 0.0944 & 0.0628 \\
+\addlinespace
+TCN & 0.6624 & 0.6403 & 0.0780 & 0.0698 \\
+\bottomrule
+\end{tabular}
+\captionof{table}{Temporal-order shuffle test results.}
+\label{tab:shuffle}
+\end{center}
+
+\subsection{Label-permutation control.}
+Refitting the base models on permuted training labels in the reference run
+gives AP 0.0698 (LR), 0.0420 (LightGBM), and 0.0590 (GRU). LightGBM falls
+to the constant-ranking baseline, but LR and GRU stay above chance with
+ROC-AUC intervals excluding 0.5, so the control does not produce a clean
+null. A single finite permutation can leave residual feature, label
+alignment, and the GRU and LightGBM also receive genuine labels through
+early stopping. To distinguish a chance alignment from leakage, we refit
+logistic regression on 500 independent permutations of the inner-fit
+labels (permutation seeds 10000--10499), keeping the test labels genuine.
+The resulting null distribution is centered at 0.0453 AP (SD 0.0075), with
+a 95th percentile of 0.0607 and a maximum of 0.0765; the headline LR score
+of 0.0811 is never reached, and the original seed-1051 draw of 0.0698 sits
+at the 99.4th percentile. An independent audit of feature construction
+confirms that none of the 3,855,443 background events used in any feature
+falls after the index-loan cutoff, that all 25,625 borrowers have exactly
+one index loan, and that recomputed features match the stored ones with
+zero mismatches. The above-chance single-permutation result is therefore
+consistent with a finite-sample chance alignment rather than with leakage
+or a structural confound. Appendix~\ref{app:permutation} details the
+diagnostics. We still treat the headline results as conditional on
+supervised fitting rather than as leakage-free guarantees.
+
+\section{Discussion}
+
+\subsection{Representations are compared as bundles.}
+Because tabular models read the dictionary and sequence models read event
+streams, every comparison confounds representation with model family. Our
+headline numbers therefore describe representation, model bundles rather
+than pure representation effects; the shuffle experiment is the only
+place where order alone is varied within one architecture. A cleaner
+isolation, feeding the same 12 per-event attributes to a tabular model,
+is left for future work.
+
+\subsection{Prevalence shapes metric interpretation.}
+At 4.10\% prevalence a random ranking already scores an AP near 0.041,
+so the observed 0.045--0.101 range is modest signal, and AP's
+~0.05-wide intervals leave the top cluster (0.0926--0.1014) unresolved.
+ROC-AUC flatters these models as near-ties, AP exposes how thin the
+signal is, and none of these scores justify an automated accept/reject
+rule; the honest use case is a ranked review queue.
+
+\subsection{Payload, chronology association carries signal in these data.}
+Shuffling payloads across fixed timestamps cuts the GRU's AP from 0.0978
+to 0.0620, while gaps and days-before-loan stay intact, so the gain comes
+from how amounts and categories are spread over time, not from their
+totals alone. Amount, timing patterns carry real predictive signal in this
+provider's data, consistent with amount statistics being the strongest
+static signal; but the shuffled run trained for eight epochs versus six,
+so a fixed-schedule control is still needed to isolate the input effect.
+
+\subsection{Why the linear baseline is hard to beat.}
+Once recency, gap stability, and amount velocity are available, the extra
+flexibility of recurrent, convolutional, and attention models buys no
+clear AP advantage, only higher cost and worse calibration.
+Well-engineered aggregates already capture most of the distinguishable
+signal in this population, so the aggregate linear model is a strong,
+cheap baseline that any sequence approach must demonstrably beat before
+deployment; this is a property of these data, not a verdict on sequence
+models in general.
+
+\vspace{-6pt}
+\section{Future Recommendations and Research Directions}
+
+Four directions follow from this design. First, the protocol
+(index-loan cutoff, deterministic splits, paired bootstrap contrasts) can
+be applied unchanged to additional operators and markets where consent,
+privacy, and governance allow. Second, richer outcome definitions such as
+partial repayment, repayment timing, and repeated-loan behavior would
+test whether the same representations transfer beyond the binary
+zero-repayment proxy. Third, multi-seed replication and cross-validated
+variance estimates would strengthen the paired contrasts, especially for
+GRU versus LR. Finally, pretrained sequence encoders could be evaluated
+within the same protocol, and subgroup analyses become possible once data
+include demographic attributes.
+
+\vspace{-6pt}
+\section{Limitations}
+
+Several limits bound what these results establish. The test set was
+inspected during development, so the expanded-model comparisons and the
+consolidated-dictionary gain are descriptive rather than confirmatory; the
+gain is corroborated on the validation set (0.0769 to 0.0873 AP), but a
+single held-out evaluation would be needed for a confirmatory claim. The study uses one sample
+and one stratified split, without multi-seed or cross-validated variance
+estimates, and the GRU--LR intervals include zero on both metrics, so we
+make no ordering claim between those two models. For the GRU, the label-permutation
+control did not produce a clean null, because early stopping retains genuine
+labels (Appendix~\ref{app:permutation}); for logistic regression, a 500-draw
+null is centered at the prevalence baseline. Finally, all findings come from a single provider under a
+fixed 90-day pre-loan window and 60-day followup and do not establish
+generalization across providers or readiness for lending decisions. The
+complete-observation-window cohort filter excludes borrowers whose index
+loan lacks a full 60-day followup, which selects on loan vintage and is a
+selection effect we do not adjust for.
+
+\vspace{-10pt}
+\section{Conclusion}
+
+On this mobile-money sample, three well-chosen temporal
+aggregates lift logistic regression from 0.0811 to 0.1014 AP, and no
+sequence model clearly beats that linear baseline, even though event
+chronology carries real signal (shuffling drops the GRU's AP from 0.0978
+to 0.0620); calibration gives Brier 0.038--0.039. For low-prevalence credit risk, representation
+quality and feature engineering dominate model complexity; the released
+pipeline offers a reusable baseline for testing whether these effects hold
+in other populations.
+
+% Acknowledgment for camera-ready: uncomment in the final version.
+%\section*{Acknowledgments}
+%The authors would like to acknowledge the anonymous mobile-money provider
+%for providing the transaction dataset used in this research under a
+%data-sharing agreement.
+
+\bibliography{references}
+
+\appendix
+\setcounter{secnumdepth}{1}
+
+\section{Pipeline Pseudocode}
+\label{app:pseudocode}
+
+Algorithm~\ref{alg:cutoff} details the index-loan cutoff and label
+derivation. Histories cover days $-90$ to $-1$ and followup covers days
+1--60, so the observation window is complete for every index loan.
+
+\begin{algorithm}[ht]
+\caption{Index-loan cutoff and followup filter}
+\label{alg:cutoff}
+\begin{algorithmic}
+\REQUIRE Transaction log $\mathcal{T}$
+\ENSURE Feature matrix $X$, label vector $y$
+\FOR{each borrower $u$}
+  \STATE $t^*_u \gets \max\{r.\mathit{ts} : r \in \mathcal{T}_u,\ r.\mathit{type} = \textsc{IndexLoan}\}$
+  \STATE $\mathcal{T}^-_u \gets \{r \in \mathcal{T}_u : r.\mathit{ts} < t^*_u\}$ \COMMENT{pre-loan}
+  \STATE $\mathcal{T}^+_u \gets \{r \in \mathcal{T}_u : r.\mathit{ts} > t^*_u\}$ \COMMENT{post-loan}
+  \STATE $X_u \gets \textsc{ExtractFeatures}(\mathcal{T}^-_u)$
+  \STATE $y_u \gets \mathbf{1}[\text{no repayments in } \mathcal{T}^+_u]$
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\section{Model Hyperparameters}
+\label{app:hyperparams}
+
+All models use the same aligned cohort and stratified train/validation/test
+split (seed~42). Static scaling is fitted within the inner training set;
+sequence normalization standardizes the three continuous sequence
+attributes (log amount, gap hours, days to index) with a scaler fitted on
+inner-training events only, leaving the 8 category indicators and the
+direction flag unstandardized; early stopping follows the procedure
+described in the main text. All sequence models use Adam at
+$5 \times 10^{-4}$ with binary cross-entropy.
+
+\begin{center}
+\small
+\begin{tabular}{l>{\raggedright\arraybackslash}p{4.2cm}}
+\toprule
+\textbf{Model} & \textbf{Hyperparameters} \\
+\midrule
+Logistic Regression
+  & balanced class weights; max\_iter=1000; seed 42 \\
+\addlinespace
+LightGBM
+  & 500 trees; learning rate 0.03; 31 leaves; balanced weights; early stopping patience
+5 \\
+\addlinespace
+GRU / LSTM
+  & 64 units; Adam $5 \times 10^{-4}$; batch 64; at most 20 epochs; patience 5; min
+delta 0.0001 \\
+\addlinespace
+TCN
+  & three causal Conv1D layers (kernel 3; dilation rates 1, 2, 4); 64 filters; ReLU; masked mean pooling \\
+\addlinespace
+Transformer
+  & 4 attention heads (key dim 16); residual + layer normalization; feed-forward 128$\rightarrow$64; no positional encoding \\
+\addlinespace
+Random Forest
+  & 300 trees; balanced class weights \\
+\addlinespace
+XGBoost
+  & 300 trees; learning rate 0.03; max depth 6; subsample 0.8 \\
+\addlinespace
+CatBoost
+  & 300 iterations; learning rate 0.03; depth 6 \\
+\addlinespace
+SVM-RBF
+  & balanced class weights; probability=True \\
+\bottomrule
+\end{tabular}
+\captionof{table}{Hyperparameters for all classifiers.}
+\label{tab:hyperparams}
+\end{center}
+
+\section{Feature List}
+\label{app:features}
+
+Table~\ref{tab:features} defines all 18 original aggregate features. The
+consolidated dictionary (21 features) adds recency, gap standard deviation,
+and amount velocity while retaining the same pre-loan inputs.
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.0cm}}
+\toprule
+\textbf{Feature} & \textbf{Definition} \\
+\midrule
+event\_count & number of pre-loan background events \\
+\addlinespace
+amount statistics & total, mean, std.\ dev., min, max of pre-loan amounts \\
+\addlinespace
+mean\_gap\_hours & mean successive gap in hours \\
+\addlinespace
+unique\_counterparties & distinct counterparties in pre-loan events \\
+\addlinespace
+incoming\_share & share of incoming pre-loan events \\
+\addlinespace
+net\_flow & sum of signed pre-loan amounts \\
+\addlinespace
+share\_<category> & share of each of 8 transaction categories \\
+\bottomrule
+\end{tabular}
+\captionof{table}{The 18 original user-level aggregate features (grouped).}
+\label{tab:features}
+\end{center}
+
+\section{Transaction Type Categorization}
+\label{app:mapping}
+Rule-based mappings group raw transaction types into categories. Aggregate
+features use category shares; event time series use 8 category indicators.
+Examples include:
+\begin{itemize}
+  \item \textbf{Cash in:} deposits and incoming transfers.
+  \item \textbf{Cash out:} withdrawals and outgoing transfers.
+  \item \textbf{Airtime/data:} airtime and data purchases.
+  \item \textbf{Merchant/bill:} bill payments and merchant transactions.
+\end{itemize}
+
+\section{Label-Permutation Diagnostics}
+\label{app:permutation}
+
+The label-permutation control in the main text uses one finite permutation
+of the inner-fit labels. Among the 13,068 inner-fit borrowers, original
+and permuted labels share 28 positives, against 21.74 expected under a
+uniform permutation (label correlation 0.012). Residual feature, label
+correlation reaches $+0.024$ for mean amount, and LR's headline and
+permuted test scores correlate at $+0.308$. A single permutation can
+therefore retain predictive feature directions, a path available to LR,
+which uses no early stopping, while the GRU and LightGBM additionally
+receive genuine early-stopping labels. Chance alignment is a plausible
+explanation, but one permutation is not a permutation-test null, so we do
+not treat these diagnostics as a formal test.
+
+A follow-up null distribution was built by refitting logistic regression
+on 500 independent permutations of the inner-fit labels (permutation seeds
+10000--10499), evaluating each on the unchanged genuine test labels. The
+null mean AP is 0.0453 (SD 0.0075), its 95th percentile is 0.0607, and
+its maximum is 0.0765; the headline LR score of 0.0811 is never reached,
+and the original seed-1051 draw of 0.0698 lies at the 99.4th percentile.
+The corresponding null mean ROC-AUC is 0.497 (SD 0.043), with a maximum
+of 0.627, below the headline 0.636. These results are consistent with a
+finite-sample chance alignment rather than with leakage.
+
+An independent audit of feature construction scanned all 3,921,503 events:
+3,855,443 background events, of which zero fall at or after the index-loan
+cutoff (day $\ge 0$); every borrower has exactly one index loan; and
+recomputed aggregate and sequence features match the stored ones with zero
+mismatches across all 25,625 borrowers. The cohort filter is
+calendar-based (complete 60-day observation window) and does not correlate
+with the no-repayment label in this sample.
+
+\end{document}

@@ -1,0 +1,143 @@
+\begin{thebibliography}{22}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{{Alliance for Financial Inclusion}(2025)}]{afi2025alternative}
+{Alliance for Financial Inclusion}. 2025.
+\newblock Alternative Data for Credit Scoring: A Policy Model for MSME Finance.
+\newblock Technical report, AFI Global.
+
+\bibitem[{Aron(2018)}]{aron2018mobile}
+Aron, J. 2018.
+\newblock Mobile Money and the Economy: A Review of the Evidence.
+\newblock \emph{The World Bank Research Observer}, 33(2): 135--188.
+
+\bibitem[{Bai, Kolter, and Koltun(2018)}]{bai2018empirical}
+Bai, S.; Kolter, J.~Z.; and Koltun, V. 2018.
+\newblock An Empirical Evaluation of Generic Convolutional and Recurrent
+  Networks for Sequence Modeling.
+\newblock \emph{arXiv preprint arXiv:1803.01271}.
+
+\bibitem[{Bjorkegren and Grissen(2020)}]{bjorkegren2020behavior}
+Bjorkegren, D.; and Grissen, D. 2020.
+\newblock Behavior Revealed in Mobile Phone Usage Predicts Credit Repayment.
+\newblock \emph{The World Bank Economic Review}, 34(3): 618--634.
+
+\bibitem[{Breiman(2001)}]{breiman2001random}
+Breiman, L. 2001.
+\newblock Random Forests.
+\newblock \emph{Machine Learning}, 45(1): 5--32.
+
+\bibitem[{Che et~al.(2018)Che, Purushotham, Cho, Sontag, and
+  Liu}]{che2018recurrent}
+Che, Z.; Purushotham, S.; Cho, K.; Sontag, D.; and Liu, Y. 2018.
+\newblock Recurrent Neural Networks for Multivariate Time Series with Missing
+  Values: {GRU-D}.
+\newblock \emph{Scientific Reports}, 8: 6085.
+
+\bibitem[{Chen and Guestrin(2016)}]{chen2016xgboost}
+Chen, T.; and Guestrin, C. 2016.
+\newblock {XGBoost}: A Scalable Tree Boosting System.
+\newblock In \emph{Proceedings of the 22nd ACM SIGKDD International Conference
+  on Knowledge Discovery and Data Mining}, 785--794.
+
+\bibitem[{Cho et~al.(2014)Cho, van Merri{"e}nboer, Gulcehre, Bahdanau,
+  Bougares, Schwenk, and Bengio}]{cho2014learning}
+Cho, K.; van Merri{"e}nboer, B.; Gulcehre, C.; Bahdanau, D.; Bougares, F.;
+  Schwenk, H.; and Bengio, Y. 2014.
+\newblock Learning Phrase Representations using {RNN} Encoder--Decoder for
+  Statistical Machine Translation.
+\newblock In \emph{Proceedings of the 2014 Conference on Empirical Methods in
+  Natural Language Processing}, 1724--1734.
+
+\bibitem[{Cortes and Vapnik(1995)}]{cortes1995support}
+Cortes, C.; and Vapnik, V. 1995.
+\newblock Support-Vector Networks.
+\newblock \emph{Machine Learning}, 20(3): 273--297.
+
+\bibitem[{Grinsztajn, Oyallon, and Varoquaux(2022)}]{grinsztajn2022why}
+Grinsztajn, L.; Oyallon, E.; and Varoquaux, G. 2022.
+\newblock Why Do Tree-Based Models Still Outperform Deep Learning on Typical
+  Tabular Data?
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~35, 507--520.
+
+\bibitem[{Guo et~al.(2017)Guo, Pleiss, Sun, and
+  Weinberger}]{guo2017calibration}
+Guo, C.; Pleiss, G.; Sun, Y.; and Weinberger, K.~Q. 2017.
+\newblock On Calibration of Modern Neural Networks.
+\newblock In \emph{Proceedings of the 34th International Conference on Machine
+  Learning}, 1321--1330.
+
+\bibitem[{Hand and Henley(1997)}]{hand1997statistical}
+Hand, D.~J.; and Henley, W.~E. 1997.
+\newblock Statistical Classification Methods in Consumer Credit Scoring: A
+  Review.
+\newblock \emph{Journal of the Royal Statistical Society: Series A}, 160(3):
+  523--541.
+
+\bibitem[{Hochreiter and Schmidhuber(1997)}]{hochreiter1997long}
+Hochreiter, S.; and Schmidhuber, J. 1997.
+\newblock Long Short-Term Memory.
+\newblock \emph{Neural Computation}, 9(8): 1735--1780.
+
+\bibitem[{Ke et~al.(2017)Ke, Meng, Finley, Wang, Chen, Ma, Ye, and
+  Liu}]{ke2017lightgbm}
+Ke, G.; Meng, Q.; Finley, T.; Wang, T.; Chen, W.; Ma, W.; Ye, Q.; and Liu,
+  T.-Y. 2017.
+\newblock {LightGBM}: A Highly Efficient Gradient Boosting Decision Tree.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~30, 3146--3154.
+
+\bibitem[{Lessmann et~al.(2015)Lessmann, Baesens, Seow, and
+  Thomas}]{lessmann2015benchmarking}
+Lessmann, S.; Baesens, B.; Seow, H.-V.; and Thomas, L.~C. 2015.
+\newblock Benchmarking State-of-the-Art Classification Algorithms for Credit
+  Scoring: An Update of Research.
+\newblock \emph{European Journal of Operational Research}, 247(1): 124--136.
+
+\bibitem[{Ngwenya(2024)}]{ngwenya2024credit}
+Ngwenya, M. 2024.
+\newblock Credit Scoring in Africa: Employing Logistic Regression on
+  Alternative Data.
+\newblock In \emph{Proceedings of the International Conference on Electrical,
+  Computer and Communication Engineering (ICECCME)}.
+
+\bibitem[{Niculescu-Mizil and Caruana(2005)}]{niculescu2005predicting}
+Niculescu-Mizil, A.; and Caruana, R. 2005.
+\newblock Predicting Good Probabilities with Supervised Learning.
+\newblock In \emph{Proceedings of the 22nd International Conference on Machine
+  Learning}, 625--632.
+
+\bibitem[{Osabutey and Jackson(2024)}]{osabutey2024mobile}
+Osabutey, E. L.~C.; and Jackson, T. 2024.
+\newblock Mobile Money and Financial Inclusion in Africa: Emerging Themes,
+  Challenges and Policy Implications.
+\newblock \emph{Technological Forecasting and Social Change}, 202.
+
+\bibitem[{Platt(1999)}]{platt1999probabilistic}
+Platt, J.~C. 1999.
+\newblock Probabilistic Outputs for Support Vector Machines and Comparisons to
+  Regularized Likelihood Methods.
+\newblock In \emph{Advances in Large Margin Classifiers}, 61--74. MIT Press.
+
+\bibitem[{Prokhorenkova et~al.(2018)Prokhorenkova, Gusev, Chernozhukov
+  et~al.}]{prokhorenkova2018catboost}
+Prokhorenkova, L.; Gusev, G.; Chernozhukov, V.; et~al. 2018.
+\newblock {CatBoost}: Unbiased Boosting with Categorical Features.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~31.
+
+\bibitem[{Shema(2019)}]{shema2019effective}
+Shema, A. 2019.
+\newblock Effective Credit Scoring Using Limited Mobile Phone Data.
+\newblock In \emph{Proceedings of the Tenth International Conference on
+  Information and Communication Technologies and Development (ICTD)},
+  7:1--7:11.
+
+\bibitem[{Ussif(2025)}]{ussif2025financial}
+Ussif, R. 2025.
+\newblock Financial Inclusion in Ghana: Financial Technology Improving Access
+  to Finance for Mobile Money Enterprises.
+\newblock \emph{Open Journal of Business and Management}, 13(1).
+
+\end{thebibliography}
