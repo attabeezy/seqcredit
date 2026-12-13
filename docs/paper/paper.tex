@@ -217,7 +217,7 @@ Figure~\ref{fig:gap} shows the same comparison as shares of the gap closed. The 
 
 \begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.62\textwidth]{../results/fig2_gap_closed.png}
+\includegraphics[width=0.62\textwidth]{../../results/fig2_gap_closed.png}
 \caption{Share of the AUC gap to the observable ceiling closed by each model}\label{fig:gap}
 \note{Main test set (5,125 borrowers). Gap closed is $(\mathrm{AUC}-0.5)/(\mathrm{AUC}_{\text{ceiling}}-0.5)$; 1 means the model matches the best achievable from the history. LightGBM and the GRU average five seeds. Bars are 95\% paired bootstrap intervals.}
 \end{figure}
@@ -264,7 +264,7 @@ $\beta$ & $\sigma$ & Default rate & Oracle & Ceiling & Logistic & LightGBM & Log
 
 \begin{figure}[!tbp]
 \centering
-\includegraphics[width=\textwidth]{../results/fig1_ceiling_by_signal.png}
+\includegraphics[width=\textwidth]{../../results/fig1_ceiling_by_signal.png}
 \caption{Test ROC-AUC against the oracle and the observable ceiling}\label{fig:grid}
 \note{Left: risk effect size $\beta$ at $\sigma = 1$. Right: transaction amount noise $\sigma$ at $\beta = 1$. Calibrated default rate throughout. Static models use one seed; the GRU point at $\beta = 1$ is the five-seed mean from the main study. Bars are 95\% paired bootstrap intervals.}
 \end{figure}
@@ -300,7 +300,7 @@ The two GRU methods also disagree about time. Integrated gradients gives 13\% of
 
 \begin{figure}[!tbp]
 \centering
-\includegraphics[width=\textwidth]{../results/fig3_attribution_nulls.png}
+\includegraphics[width=\textwidth]{../../results/fig3_attribution_nulls.png}
 \caption{Share of attribution given to amount signal, precision proxies and known nulls}\label{fig:attr}
 \note{Each bar is one model and method pair on the main test set, averaged over model seeds where several were fit; text gives the known-null share (mean $\pm$ standard deviation over seeds). Top four bars: models fit to permuted labels, where all attribution is spurious.}
 \end{figure}
