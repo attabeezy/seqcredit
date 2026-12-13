@@ -42,8 +42,7 @@ number must come from a file written by the scripts. Table bodies in `paper/tabl
 
 ## Private material
 
-`archive/` and `data/` are local and excluded from Git. Do not execute archive apps or publish real samples. Never upload private archive material, environments, Git history or
-credentials.
+`data/` is local and excluded from Git. Never publish real samples, environments, Git history or credentials.
 
 ## Git
 

@@ -2,7 +2,6 @@ __pycache__/
 .venv/
 /.cache/
 /data/
-/archive/
 *.log
 # LaTeX build files
 /paper/*.aux
