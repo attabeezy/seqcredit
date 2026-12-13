@@ -1,7 +1,6 @@
 # These files are identified by byte hashes in the accepted-data freeze.
 # Preserve their existing bytes on every platform, including CRLF endings.
 /src/configs/experiment_design.json -text whitespace=cr-at-eol
-/src/configs/frozen_inputs.json -text whitespace=cr-at-eol
 /src/configs/accepted_dataset.json -text whitespace=cr-at-eol
 /docs/calibration/ledger.json -text whitespace=cr-at-eol
 /docs/calibration/category_mapping.json -text whitespace=cr-at-eol
