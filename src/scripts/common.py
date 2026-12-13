@@ -1,6 +1,6 @@
 """Shared helpers for the seqcredit recovery study.
 
-Imports the repo's own frozen generator and preprocessing (src/scripts/) unchanged.
+Imports the frozen generator and preprocessing (experiment_v2.py, beside this file) unchanged.
 Defaults: SEQCREDIT_REPO is the repository root (the folder holding src/ and data/),
 SEQCREDIT_OUT is results/ and SEQCREDIT_CACHE is .cache/ under the repository root.
 """
@@ -16,7 +16,7 @@ import pandas as pd
 from scipy.special import expit
 
 HERE = Path(__file__).resolve().parent
-REPO = Path(os.environ.get("SEQCREDIT_REPO", HERE.parent)).resolve()
+REPO = Path(os.environ.get("SEQCREDIT_REPO", HERE.parents[1])).resolve()
 sys.path.insert(0, str(REPO / "src/scripts"))
 
 import experiment_v2 as ev  # noqa: E402  (the repo's own module)

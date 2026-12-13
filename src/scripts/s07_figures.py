@@ -14,7 +14,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 import os  # noqa: E402
-OUT = Path(os.environ.get("SEQCREDIT_OUT", Path(__file__).resolve().parent.parent)).resolve()
+OUT = Path(os.environ.get("SEQCREDIT_OUT", Path(__file__).resolve().parents[2] / "results")).resolve()
 
 STYLE = {"font.size": 9, "axes.labelsize": 9, "axes.titlesize": 9, "legend.fontsize": 8,
          "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.spines.top": False, "axes.spines.right": False,

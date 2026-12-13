@@ -1,7 +1,7 @@
 # Do credit models and explanations recover known risk signal in simulated mobile-money data?
 
 Analysis report for the YARA `seqcredit-default-v2` dataset (`yara_telecel_dump.csv.gz`, 25,625 simulated borrowers, 3,921,503 events).
-Every number below comes from a file written by the scripts in `../seqcredit/`; the file is named beside each result.
+Every number below comes from a file written by the scripts in `../src/scripts/`; the file is named beside each result.
 
 ## Summary
 
