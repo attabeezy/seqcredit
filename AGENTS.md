@@ -14,9 +14,10 @@ repeated runs without a specific need. Report limitations plainly. Keep progress
 
 ## Workflow
 
-`seqcredit/s01_reproduce.py` to `s07_figures.py`, run one at a time with `uv run` (Python 3.13); see README.md.
-Outputs go to `results/`, scratch to `.cache/`. Dependencies are pinned in pyproject.toml, uv.lock and
-requirements.txt; keep them in step.
+`src/scripts/s00_generate.py` to `s07_figures.py`, run one at a time with `uv run` (Python 3.13), then
+`latexmk -pdf paper.tex` in `paper/`; see README.md. Outputs go to `results/`, scratch to `.cache/`.
+Dependencies are pinned in pyproject.toml and uv.lock. Keep the repo lean: no new folders, helper scripts,
+tests or reports without a specific need.
 
 ## Frozen inputs
 
@@ -37,12 +38,11 @@ on training data only.
 
 `results/REPORT.md` and `paper/` read as a planned, single-pass study: data, features, architectures,
 experiments, inference, conclusion. Do not describe the work as a log of additions or revisions. Every reported
-number must come from a file written by the scripts. Tables in `paper/tables/` are generated; do not hand-edit.
+number must come from a file written by the scripts. Table bodies in `paper/table_*.tex` are generated; do not hand-edit.
 
 ## Private material
 
-`archive/`, `artifacts/`, `bulk-clean/` and `data/` are local and excluded from Git. Do not delete `archive/`,
-execute its apps or publish real samples. Never upload private archive material, environments, Git history or
+`archive/` and `data/` are local and excluded from Git. Do not execute archive apps or publish real samples. Never upload private archive material, environments, Git history or
 credentials.
 
 ## Git
