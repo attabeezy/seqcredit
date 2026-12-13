@@ -14,20 +14,20 @@ repeated runs without a specific need. Report limitations plainly. Keep progress
 
 ## Workflow
 
-`src/scripts/s00_generate.py` to `s07_figures.py`, run one at a time with `uv run` (Python 3.13), then
+The pipeline in `src/pipeline/` (generate, reproduce, bound, train, explain, sweep, bootstrap, plot), run one at a time with `uv run` (Python 3.13), then
 `latexmk -pdf paper.tex` in `docs/paper/`; see README.md. Outputs go to `results/`, scratch to `.cache/`.
 Dependencies are pinned in pyproject.toml and uv.lock. Keep the repo lean: no new folders, helper scripts,
 tests or reports without a specific need.
 
 ## Frozen inputs
 
-`src/scripts/experiment_v2.py`, `src/scripts/contract_checks.py`, `src/configs/experiment_design.json`,
+`src/generator/experiment_v2.py`, `src/generator/contract_checks.py`, `src/configs/experiment_design.json`,
 `src/calibration/category_mapping.json`, `src/calibration/ledger.json` and `data/yara_telecel_dump.csv.gz`
 are frozen; `src/configs/accepted_dataset.json` records their hashes and the user's acceptance (2026-10-24).
 Import them unchanged. Never edit them, regenerate the dataset or refresh hashes to make a check pass; changes
 require explicit user authorization and renewed acceptance. `.gitattributes` preserves their exact bytes.
-The contract and acceptance record name the calibration files under their original `docs/calibration/` path;
-`common.relocate()` maps it to `src/calibration/`. Do not edit the frozen files to change that path.
+The contract and acceptance record name these files under their original `docs/calibration/` and `src/scripts/`
+paths; `common.relocate()` maps them to `src/calibration/` and `src/generator/`. Do not edit the frozen files to change that path.
 
 ## Integrity
 

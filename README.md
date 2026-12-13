@@ -21,37 +21,51 @@ All records are simulated mobile-money transactions, not observed or anonymized 
 ## Layout
 
 ```text
-src/
-  scripts/        pipeline s00–s07, common.py, models.py, frozen generator
-  configs/        experiment contract, dataset acceptance record
-  calibration/    category mapping, calibration ledger
-results/          tables, metrics, attributions, figures
-docs/
-  REPORT.md       analysis report
-  paper/          LaTeX source, table bodies, paper.pdf
-data/             generated dataset (local, not in Git)
+seqcredit/
+├── src/
+│   ├── pipeline/          the study, one step per file
+│   │   ├── generate.py    build the dataset
+│   │   ├── reproduce.py   rebuild latent risk
+│   │   ├── bound.py       compute ceilings
+│   │   ├── train.py       fit models
+│   │   ├── explain.py     score attributions
+│   │   ├── sweep.py       run sensitivity grid
+│   │   ├── bootstrap.py   estimate uncertainty
+│   │   ├── plot.py        draw figures
+│   │   ├── common.py      shared helpers
+│   │   └── models.py      model definitions
+│   ├── generator/         frozen simulator (experiment_v2.py, contract_checks.py)
+│   ├── configs/           experiment contract, dataset acceptance record
+│   └── calibration/       category mapping, calibration ledger
+├── results/               metrics, contrasts, attributions (CSV)
+│   └── figures/           figures 1–3
+├── docs/
+│   ├── REPORT.md          analysis report
+│   └── paper/             LaTeX source, table bodies, paper.pdf
+└── data/                  generated dataset (local, not in Git)
 ```
 
 ## Run
 
+Run each step from the repository root, in this order:
+
 ```bash
 uv sync
-uv run python src/scripts/s00_generate.py
-uv run python src/scripts/s01_reproduce.py
-# ... through s07 (table below)
-cd docs/paper && latexmk -pdf paper.tex
+uv run python src/pipeline/generate.py              # data/yara_telecel_dump.csv.gz, checked against accepted SHA-256
+uv run python src/pipeline/reproduce.py             # exact rebuild of latent risk and amounts
+uv run python src/pipeline/bound.py                 # oracle and observable Bayes ceilings
+uv run python src/pipeline/train.py static          # logistic and LightGBM
+uv run python src/pipeline/train.py seeds           # GRU, seeds 0–4
+uv run python src/pipeline/train.py controls        # balanced, order-shuffled, permuted-label controls
+uv run python src/pipeline/explain.py static        # coefficients, permutation, TreeSHAP
+uv run python src/pipeline/explain.py gru           # integrated gradients, channel ablation
+uv run python src/pipeline/sweep.py static          # sensitivity grid, 11 regenerated settings
+uv run python src/pipeline/sweep.py gru             # GRU on the grid
+uv run python src/pipeline/bootstrap.py main        # paired bootstrap metrics and contrasts
+uv run python src/pipeline/bootstrap.py grid
+uv run python src/pipeline/plot.py                  # results/figures/
+cd docs/paper && latexmk -pdf paper.tex             # paper.pdf
 ```
-
-| Step | Command | Produces |
-|---|---|---|
-| s00 | `s00_generate.py` | `data/yara_telecel_dump.csv.gz`, checked against the accepted SHA-256 |
-| s01 | `s01_reproduce.py` | exact rebuild of latent risk and amounts |
-| s02 | `s02_ceilings.py` | oracle and observable Bayes ceilings |
-| s03 | `s03_models.py static \| seeds \| controls` | logistic, LightGBM, GRU fits and controls |
-| s04 | `s04_explain.py static \| gru` | coefficients, permutation, TreeSHAP, integrated gradients, ablation |
-| s05 | `s05_grid.py static \| gru` | sensitivity grid over 11 regenerated settings |
-| s06 | `s06_bootstrap.py main \| grid` | paired bootstrap metrics and contrasts |
-| s07 | `s07_figures.py` | figures 1–3 |
 
 Run steps one at a time; GRU steps take about 8 minutes per seed on 2 CPU cores. Outputs go to `results/`,
 intermediates to `.cache/` (override with `SEQCREDIT_OUT`, `SEQCREDIT_CACHE`, `SEQCREDIT_REPO`).
@@ -59,12 +73,12 @@ intermediates to `.cache/` (override with `SEQCREDIT_OUT`, `SEQCREDIT_CACHE`, `S
 ## Notes
 
 - **Frozen inputs.** `experiment_v2.py`, `contract_checks.py`, the contract and the calibration files are
-  imported unchanged and verified against `src/configs/accepted_dataset.json`. The records name the calibration
-  folder by its original path, `docs/calibration/`; `common.relocate()` maps it to `src/calibration/`.
+  imported unchanged and verified against `src/configs/accepted_dataset.json`. The records use the original paths
+  (`docs/calibration/`, `src/scripts/`); `common.relocate()` maps them to the current folders.
 - **Determinism.** Generator, split and bootstrap seed 42; LightGBM and GRU seeds 0–4. GRU results can differ in
   the last digits across CPUs and thread counts.
 - **Paper.** Table bodies (`docs/paper/table_*.tex`) are generated from the result CSVs; figures are read from
-  `results/`. The data partner appears as `\partnername`; replace the title-page author and email placeholders
+  `results/figures/`. The data partner appears as `\partnername`; replace the title-page author and email placeholders
   before posting.
 
 ## License
