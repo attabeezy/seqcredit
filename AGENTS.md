@@ -38,7 +38,7 @@ on training data only.
 
 ## Reporting
 
-`results/REPORT.md` and `docs/paper/` read as a planned, single-pass study: data, features, architectures,
+`docs/REPORT.md` and `docs/paper/` read as a planned, single-pass study: data, features, architectures,
 experiments, inference, conclusion. Do not describe the work as a log of additions or revisions. Every reported
 number must come from a file written by the scripts. Table bodies in `docs/paper/table_*.tex` are generated; do not hand-edit.
 

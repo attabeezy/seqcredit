@@ -1,7 +1,7 @@
 # Do credit models and explanations recover known risk signal in simulated mobile-money data?
 
 Analysis report for the YARA `seqcredit-default-v2` dataset (`yara_telecel_dump.csv.gz`, 25,625 simulated borrowers, 3,921,503 events).
-Every number below comes from a file written by the scripts in `../src/scripts/`; the file is named beside each result.
+Every number below comes from a file written by the scripts in `src/scripts/`; the file, in `results/`, is named beside each result.
 
 ## Summary
 
@@ -50,7 +50,7 @@ The generator gives every borrower one latent risk score z, which reaches the tr
 
 The full table, with balanced-weight fits, is `metrics_main.csv`. Balanced weights barely change AUC for logistic regression and the GRU, but they wreck calibration (Brier 0.197 to 0.224 against 0.038 to 0.039) and cut LightGBM's AUC (0.557 shipped, 0.619 with trend), which is why the primary fits are unweighted.
 
-![Gap closed by model](fig2_gap_closed.png)
+![Gap closed by model](../results/fig2_gap_closed.png)
 
 Figure 2. Share of the AUC gap between chance and the observable ceiling closed by each model on the main test set (5,125 borrowers, 210 defaults). LightGBM and the GRU average 5 seeds. Bars: 95% paired bootstrap intervals.
 
@@ -73,7 +73,7 @@ Adding level and slope helps both static models by clear margins. Once they have
 
 ### Sensitivity grid
 
-![Performance against the ceilings](fig1_ceiling_by_signal.png)
+![Performance against the ceilings](../results/fig1_ceiling_by_signal.png)
 
 Figure 1. Test ROC-AUC across risk effect size (left, amount log sigma 1.0) and transaction amount noise (right, risk_beta 1.0), archived default rate. Dashed: oracle and observable ceiling. Static models are seed 0; the GRU is seed 0 at beta 0.5 and 1.5 and the 5-seed mean at beta 1.0. Bars: 95% paired bootstrap intervals over 5,125 test borrowers.
 
@@ -97,7 +97,7 @@ The pattern holds in all 11 settings: the trend features close more of the gap t
 
 ### Explanations
 
-![Attribution shares](fig3_attribution_nulls.png)
+![Attribution shares](../results/fig3_attribution_nulls.png)
 
 Figure 3. Share of total attribution given to amount signal, precision proxies and known nulls, per model and method, averaged over model seeds where several were fitted (text: known-null share, mean ± sd over seeds). Top four rows: the same methods on models fit to permuted labels, where all attribution is spurious.
 
@@ -113,7 +113,7 @@ Per-feature and per-seed values are in `attribution_static.csv` and `attribution
 
 ## Reproducing
 
-Code: `seqcredit.zip` (scripts, README, package versions, notebook of the runs). It imports the repo's own `experiment_v2.py`, `contract_checks.py` and `experiment_design.json` unchanged. Total compute on 2 CPU cores was about 2.5 hours, almost all of it GRU training. A clean rerun of steps 1 to 4 (reproduction, ceilings, logistic and LightGBM fits, their explanations) from the unzipped code into empty folders reproduced every value exactly (largest difference 0.0 across 20 fits and 532 attribution rows). The GRU and grid steps were not rerun, since they take about 2 hours; GRU results may differ in the last digits on other CPUs.
+Code: `src/scripts/` (steps s00 to s07; see README.md). It imports the frozen `experiment_v2.py`, `contract_checks.py` and `experiment_design.json` unchanged. Total compute on 2 CPU cores was about 2.5 hours, almost all of it GRU training. A clean rerun of steps 1 to 4 (reproduction, ceilings, logistic and LightGBM fits, their explanations) from the code into empty folders reproduced every value exactly (largest difference 0.0 across 20 fits and 532 attribution rows). The GRU and grid steps were not rerun, since they take about 2 hours; GRU results may differ in the last digits on other CPUs.
 
 ## Before posting
 
