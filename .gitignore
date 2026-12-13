@@ -19,3 +19,4 @@ dist/
 # Kaggle data and run outputs (large, kept local)
 /kaggle/data/
 /kaggle/output/
+/.cache/
