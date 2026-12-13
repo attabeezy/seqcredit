@@ -31,7 +31,7 @@ seqcredit/
 │   │   ├── explain.py     score attributions
 │   │   ├── sweep.py       run sensitivity grid
 │   │   ├── bootstrap.py   estimate uncertainty
-│   │   ├── plot.py        draw figures
+│   │   ├── plot.py        draw figures, write table bodies
 │   │   ├── common.py      shared helpers
 │   │   └── models.py      model definitions
 │   ├── generator/         frozen generator (experiment_v2.py, contract_checks.py)
@@ -63,7 +63,7 @@ uv run python src/pipeline/sweep.py static          # sensitivity grid, 11 regen
 uv run python src/pipeline/sweep.py gru             # GRU on the grid
 uv run python src/pipeline/bootstrap.py main        # paired bootstrap metrics and contrasts
 uv run python src/pipeline/bootstrap.py grid
-uv run python src/pipeline/plot.py                  # results/figures/
+uv run python src/pipeline/plot.py                  # results/figures/, docs/paper/table_*.tex
 cd docs/paper && latexmk -pdf paper.tex             # paper.pdf
 ```
 

@@ -4,22 +4,25 @@
 % Packages
 % ------------------------------------------------------------------
 \usepackage[T1]{fontenc}
-\usepackage[utf8]{inputenc}
-\usepackage{lmodern}
+\usepackage{newtxtext}
 \usepackage[margin=1in]{geometry}
 \usepackage{setspace}
-\usepackage{amsmath,amssymb}
+\usepackage{amsmath}
+\usepackage{newtxmath}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{caption}
-\usepackage{threeparttable}
 \usepackage{array}
+\usepackage{multicol}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
 \usepackage[round,authoryear]{natbib}
 \usepackage[hidelinks]{hyperref}
 
 \captionsetup{font=small,labelfont=bf,labelsep=period,justification=raggedright,singlelinecheck=false}
-\onehalfspacing
-\setlength{\parskip}{0.4em}
+\setstretch{1.05}
+\setlength{\parskip}{0.25em}
 \renewcommand{\topfraction}{0.9}
 \renewcommand{\bottomfraction}{0.8}
 \renewcommand{\textfraction}{0.07}
@@ -36,169 +39,295 @@
 \newcommand{\note}[1]{\par\vspace{0.3em}\noindent\parbox{\linewidth}{\raggedright\footnotesize\textit{Note:} #1}}
 \newcommand{\sigmoid}{\operatorname{sigmoid}}
 
+% Colours shared with the result figures (Okabe--Ito).
+\definecolor{sig}{HTML}{0072B2}
+\definecolor{prox}{HTML}{7F7F7F}
+\definecolor{nul}{HTML}{D55E00}
+\tikzset{
+  >={Stealth[length=2.2mm]},
+  var/.style={draw, rounded corners=2pt, thick, align=center, font=\footnotesize, inner sep=3pt,
+              minimum height=7mm, execute at begin node={\hyphenpenalty=10000 }},
+  lat/.style={var, circle, minimum size=9mm, inner sep=1pt, fill=black!6},
+  noise/.style={font=\scriptsize, text=black!55},
+  grp/.style={draw, dashed, rounded corners=4pt, inner sep=5pt},
+  lbl/.style={font=\scriptsize\itshape, align=center},
+  box/.style={execute at begin node={\hyphenpenalty=10000 }, draw, rounded corners=2pt, thick, align=center,
+              font=\footnotesize, inner sep=4pt, minimum height=8mm, text width=#1},
+  box/.default=25mm,
+  flow/.style={->, thick, black!70},
+}
+
 \hypersetup{pdftitle={A Bayes-Optimal Benchmark for Sequence Models and Feature Attributions}}
 \begin{document}
 
 % ------------------------------------------------------------------
 % Title page
 % ------------------------------------------------------------------
-\begin{titlepage}
-\begin{center}
-{\LARGE\bfseries A Bayes-Optimal Benchmark for\\[0.3em]
-Sequence Models and Feature Attributions\par}
-\vspace{1.5em}
 % TODO: full name, email
-{\large Benjamin [Surname]\thanks{YARA Research Fellow; Department of Telecommunications Engineering, Kwame Nkrumah University of Science and Technology (KNUST), Kumasi, Ghana. Email: [email]. The data are calibrated from Telecel data, using aggregate statistics provided through YARA's research partnership with \partnername. No individual customer records are used or released. Code and results are available from the author. All errors are my own.}\par}
-\vspace{1em}
-{This draft: December 12, 2026\par}
-\end{center}
+\title{A Bayes-Optimal Benchmark for\\Sequence Models and Feature Attributions}
+\author{Benjamin [Surname]\thanks{YARA Research Fellow; Department of Telecommunications Engineering, Kwame Nkrumah University of Science and Technology (KNUST), Kumasi, Ghana. Email: [email]. The data are calibrated from Telecel data, using aggregate statistics provided through YARA's research partnership with \partnername. No record in the dataset is an individual Telecel customer record.}}
+\date{This draft: December 13, 2026}
 
-\vspace{1.5em}
+\maketitle
+
 \begin{abstract}
-\noindent Lenders increasingly score borrowers from mobile-money histories and justify those scores with feature attributions, yet no study can check what such models learn, because the true drivers of default are unknown. I build a seeded generator of 25,625 borrowers and 3.86 million pre-loan transactions, calibrated from Telecel data, in which a single latent risk score reaches the history only through the level and trend of transaction amounts. This yields an exact Bayes ceiling for prediction and a known split of features into signal and pure noise. Against this truth, logistic regression and LightGBM on 18 standard summary features close about 70\% of the gap between chance and the ceiling (test AUC 0.631 and 0.634 against 0.690). Adding one per-borrower slope raises AUC by 0.042 and 0.046, and a GRU on raw sequences reaches 0.685, statistically indistinguishable from the ceiling. Explanation methods that read model internals (TreeSHAP, coefficients, integrated gradients) assign 13\% to 28\% of their credit to features that carry no information, against 52\% to 65\% for models fit to permuted labels; performance-based importance assigns 2\% to 5\% for logistic regression and the GRU.
+\noindent Lenders increasingly score borrowers from their mobile-money transaction histories and explain those scores with feature-importance tools. On real data, neither can be checked, because we never know what truly causes default. This study uses data where the cause is known. A seeded generator, calibrated from Telecel data, gives each of 25,625 borrowers a hidden risk score. That score affects the transaction history in only one way: through the size of the amounts and how they change over time. This lets us compute the best prediction any model could make from the history. Logistic regression and LightGBM with 18 standard summary features reach about 70\% of that best possible performance (measured as test AUC above chance). Adding two features that describe each borrower's typical amount and its trend raises this to 91--94\%, and a GRU that reads the raw transaction sequence reaches 97\%. Explanation tools that look inside the models give 13--28\% of their importance to features that have no link to risk. These results apply to the calibrated data, not to real borrowers.
 \end{abstract}
 
-\vspace{1em}
-\noindent\textbf{Keywords:} credit scoring, mobile money, explainable AI, ground truth, Telecel, financial inclusion, Ghana
+\vspace{0.5em}
+\noindent\textbf{Keywords:} credit scoring, mobile money, explainable machine learning, ground truth, Bayes-optimal prediction, Ghana
 
-\noindent\textbf{JEL Classification:} C15, C45, C53, G21, G23, O16
-\end{titlepage}
+\noindent\textbf{JEL Classification:} C45, C53, G21, G23, O16
 
-% ------------------------------------------------------------------
-\section{Introduction}
-% ------------------------------------------------------------------
-
-Mobile money has given millions of people a transaction history before they have a credit history. Lenders in Ghana and elsewhere now score borrowers from these histories, and regulators increasingly ask them to explain each score. Two questions follow. How close does a given model come to the best prediction the history allows? And when the model is explained, do the explanations point at the behaviours that actually drive default?
-
-Neither question can be answered on real lending data. Studies of phone and digital-footprint data show strong predictive power against bureau scores \citep{bjorkegren2020,berg2020,oskarsdottir2019}, but each states that it has default labels and no ground truth for which behaviours cause default. Benchmarks rank models against each other \citep{lessmann2015}, never against the best achievable. And explanation methods are tested against known truth only on images, toy tabular data or synthetic signals \citep{wilming2022,liu2021,ismail2020}, never on a credit history.
-
-This paper answers both questions in a setting where the truth is known. I use a seeded generator of mobile-money histories, built for YARA and calibrated from Telecel data, in which one latent risk score $z$ shapes the history and sets the probability of default. Because the generator is seeded, I rebuild every borrower's $z$ exactly, derive the Bayes-optimal predictor from the observed history in closed form, and classify every feature as signal, as a precision proxy, or as a pure null.
-
-\paragraph{Contributions.} The paper makes four contributions.
-
-\textit{First, an absolute yardstick for credit models.} The observable Bayes ceiling (test AUC 0.690) and the oracle that knows $z$ (0.743) let each model be scored by the share of the gap to the ceiling that it closes, not only by its rank among competitors.
-
-\textit{Second, an explanation of the sequence-model advantage.} Deep models on raw transactions have beaten hand-built features on real bank data \citep{babaev2019}, without a reason. Here the reason is visible: the 18 contract summary features carry the level of amounts but not their trend. One per-borrower slope closes most of the gap, after which a GRU, LightGBM and logistic regression are statistically indistinguishable from each other and from the ceiling.
-
-\textit{Third, a calibrated measure of false credit in explanations.} I score six model and method pairs by the share of attribution they assign to features the generator makes irrelevant, and compare each with the same method on a model fit to permuted labels. Internals-based methods give 13\% to 28\% to known nulls; performance-based methods give 2\% to 5\% for logistic regression and the GRU, but 16\% to 17\% for LightGBM, with a seed-to-seed standard deviation of up to 16 points.
-
-\textit{Fourth, a reproducible benchmark.} The study reproduces the released dataset exactly from its seeds, regenerates eleven sensitivity settings with the generator's own code, and ships code that reruns every number.
-
-\paragraph{What the study cannot show.} All results describe the data calibrated from Telecel data, not the behaviour of individual Telecel borrowers. The generator's mechanism is simple by design (one latent factor acting on amounts), so the trend effect and the null features are known only because I chose them. The study shows what models and explanations do when the truth has this form; it does not claim that real mobile-money risk has this form.
-
-\paragraph{Related literature.} The paper joins two strands. The first uses alternative data for credit in thin-file markets. Phone metadata predicted repayment for 7,068 postpaid borrowers at AUC 0.71 to 0.76, against 0.52 to 0.57 for bureau models \citep{bjorkegren2020}; ten digital-footprint variables matched a German bureau score \citep{berg2020}; and call networks added to traditional data for 22,000 card customers \citep{oskarsdottir2019}. Mobile money itself has measurable welfare effects \citep{suri2016}. On the modelling side, tree ensembles lead static benchmarks \citep{lessmann2015}, a GRU on card transactions beat LightGBM on 7,000 hand-crafted features \citep{babaev2019}, and deep networks found strong nonlinearity in mortgage risk \citep{sadhwani2021}. None of these studies has a ground truth for its risk drivers.
-
-The second strand evaluates explanations. SHAP, TreeSHAP and integrated gradients rest on axioms \citep{lundberg2017,lundberg2020,sundararajan2017}, and credit applications report explanations without validating them \citep{bussmann2020}. Each method family has a documented failure: biased forest importance \citep{strobl2007}, extrapolation under permutation \citep{hooker2021}, credit to unused features under conditional Shapley values \citep{kumar2020}, insensitivity of gradient maps to model randomization \citep{adebayo2018}, and gradient rankings no better than random under retraining \citep{hooker2019}. Ground-truth benchmarks confirm false credit on synthetic images, tabular data and time series \citep{wilming2022,liu2021,ismail2020}. This paper brings that evaluation to credit histories, with a reference scale from permuted labels, and follows the ADEMP frame for simulation studies \citep{morris2019}.
-
-The rest of the paper proceeds as follows. Section~\ref{sec:generator} describes the generator and data. Section~\ref{sec:ceilings} derives the oracle and the observable ceiling. Section~\ref{sec:design} sets out models, explanations and evaluation. Section~\ref{sec:results} reports results, Section~\ref{sec:discussion} discusses implications and limits, and Section~\ref{sec:conclusion} concludes.
 
 % ------------------------------------------------------------------
-\section{Generator and Data}\label{sec:generator}
+\section{Introduction}\label{sec:intro}
 % ------------------------------------------------------------------
 
-\subsection{Population and lifecycle}
+In many African countries, lenders decide on small loans using the transaction history on a customer's phone. M-Shwari in Kenya used customers' telecommunication data to make credit decisions \citep{cook2015mshwari}, and in Ghana MTN's Qwikloan platform gave out five million loans in its first year \citep{oppong2020}. Two questions matter for such scores. How good is the score compared with the best score the history could support? And when the score is explained, does the explanation point to behaviour that really affects risk? The second question matters because lenders must explain their decisions: Regulation B in the United States requires the main reasons for refusing credit \citep{regb}, and the EU Artificial Intelligence Act treats credit scoring of individuals as high-risk \citep{euaiact2024}.
 
-The dataset, calibrated from Telecel data, holds 25,625 borrowers, each with a 90-day pre-loan history of mobile-money transactions, one index loan at day 0, and a 60-day follow-up. Histories contain 3,855,443 background transactions: a median of 127 per borrower and a range of 2 to 929. Transactions fall into eight categories (airtime and data, bank and wallet transfers, betting, cash in, cash out, incoming payments, merchant and bill payments, transfers) spread over 104 raw transaction types, drawn from the operator's transaction catalogue with fixed scenario shares.
+Real lending data cannot answer these questions, because they tell us who defaulted but not why. Studies of phone and online data show that such data predict default better than credit-bureau scores \citep{bjorkegren2020,berg2020,oskarsdottir2019}, but they can only compare models with each other \citep{lessmann2015}, which can make progress look larger than it is \citep{hand2006}. Explanation tools have been checked against a known truth for images, general data tables and time series \citep{wilming2022,liu2021,ismail2020}, but, as far as I know, not for credit histories.
 
-Each borrower $i$ has a latent risk score $z_i \sim N(0,1)$. The probability of no repayment within 60 days is
+This paper studies both questions using data where the truth is known. I use a fixed, seeded generator of mobile-money histories, built for YARA and calibrated from Telecel data. Each borrower has a hidden (latent) risk score $z$ that sets the chance of default and affects the 90-day history in only one way: through the typical size of the amounts (the \textit{level}) and how the amounts change over time (the \textit{trend}). Because every random number comes from a seeded stream, I can rebuild each $z$ exactly; because the mechanism is known, the best possible prediction from the history has a formula; and because everything else is drawn independently of $z$, I know in advance which features carry risk information and which carry none. The Telecel data set the default rate, the share of late repayments and the mix of transaction types; the way risk affects behaviour is a design choice (Section~\ref{sec:calibration}).
+
+Logistic regression and LightGBM using the generator's 18 summary features reach a test AUC of 0.631 and 0.634. (AUC measures how well a model ranks defaulters above non-defaulters: 0.5 is chance and 1 is perfect.) The best possible AUC from the history, the \textit{observable ceiling}, is 0.690, and a model that knew $z$, the \textit{oracle}, would reach 0.743. Adding two features per borrower, the intercept and slope of a straight line fitted to log amounts over time, raises the two models to 0.674 and 0.680, and a GRU, a neural network that reads the transactions in order, reaches 0.685. Explanation tools find the true signal but also give 13\% to 28\% of their importance to features with no link to risk.
+
+The paper makes three contributions.
+\begin{enumerate}
+\item \textit{A fixed reference point for judging credit models.} Instead of only ranking models against each other, each model is measured by how much of the distance between chance and the ceiling it covers (Sections~\ref{sec:ceilings} and~\ref{sec:res-main}).
+\item \textit{An explanation of why sequence models do better.} Deep learning models that read raw transactions have beaten hand-made features on real bank data \citep{babaev2019}, but it was not clear what they picked up. Here the answer is the trend in amounts: adding level and slope features removes almost all of the GRU's lead (Section~\ref{sec:res-trend}).
+\item \textit{A measure of how much credit explanations give to irrelevant features.} Each explanation tool is scored by the share of importance it gives to features that the generator makes irrelevant. This share is compared with the same tool applied to a model trained on shuffled labels (Section~\ref{sec:res-explain}).
+\end{enumerate}
+
+All results describe data calibrated from Telecel data, not Telecel customers. They show how models and explanations behave when risk works as the generator assumes, not that real mobile-money risk works this way.
+
+% ------------------------------------------------------------------
+\section{Related Work}\label{sec:literature}
+% ------------------------------------------------------------------
+
+\paragraph{Alternative data for credit.} Phone usage data predicted repayment for 7,068 borrowers of a South American telecom company with an AUC of 0.71 to 0.76, against 0.52 to 0.57 for credit-bureau models \citep{bjorkegren2020}. Ten variables describing online behaviour at a German e-commerce company were as informative as a bureau score \citep{berg2020}, and phone call records improved scores for about 22,000 credit-card applicants \citep{oskarsdottir2019}. Digital loans scored in this way help households cope with shocks \citep{suri2021fintech}. Among models, ensembles such as random forests lead standard credit-scoring comparisons \citep{lessmann2015}, a GRU on the card transactions of more than 740,000 applicants beat LightGBM on about 7,000 hand-made features \citep{babaev2019}, and deep networks found strongly non-linear risk patterns in 120 million US mortgages \citep{sadhwani2021}. None of these studies knows which behaviours caused default.
+
+\paragraph{Evaluating explanations.} SHAP, TreeSHAP and integrated gradients are built on clear mathematical rules \citep{lundberg2017,lundberg2020,sundararajan2017}, and credit studies report them without checking them against a known truth \citep{bussmann2020}. Each type has known weaknesses: random-forest importance favours features with many split points \citep{strobl2007}, permutation importance can mislead when features are related \citep{hooker2021}, some Shapley-value methods credit unused features \citep{kumar2020}, some saliency methods hardly change when the model is randomized \citep{adebayo2018}, and several gradient methods, including integrated gradients, do no better than random when top features are removed and the model is retrained \citep{hooker2019}. Studies with a known truth find false credit in images, general data tables and time series \citep{wilming2022,liu2021,ismail2020}.
+
+\paragraph{Comparing models with the best possible performance.} \citet{theisen2021} create data whose lowest possible error rate (the Bayes error) is known and measure how far modern classifiers fall short of it, and \citet{ishida2023} estimate the Bayes error to spot test results that are too good to be true. This paper brings the same idea to credit histories and adds a known truth for explanations.
+
+% ------------------------------------------------------------------
+\section{Methods}\label{sec:methods}
+% ------------------------------------------------------------------
+
+\subsection{Data}\label{sec:data}
+
+\subsubsection{Calibrated and Designed Inputs}\label{sec:calibration}
+
+The generator uses two kinds of input (Table~\ref{tab:provenance}). The first kind comes from Telecel data. Summary figures from an archived Telecel group (cohort) of 149,667 eligible borrowers set the outcome mix: 4.1\% of borrowers did not repay, and 64.4\% of those who repaid did so late, after a penalty. Counts from the operator's list of transaction types set which types appear and how often. The second kind are design choices: the length of the observation and follow-up periods, the number and timing of transactions, the distribution of amounts, and the whole risk mechanism described in Section~\ref{sec:mechanism}. The Telecel figures on repayment timing are kept for reference only and are not used to fit anything. In short, the calibration makes the outcome rates and the transaction mix realistic. It does not make the link between behaviour and risk realistic, and the study does not depend on it being realistic.
+
+\begin{table}[!tb]
+\centering
+\caption{Inputs to the generator: calibrated from Telecel aggregates or set by design}\label{tab:provenance}
+\footnotesize
+\begin{tabular}{@{}p{0.33\linewidth} p{0.30\linewidth} p{0.31\linewidth}@{}}
+\toprule
+Input & Value used & Source \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Calibrated from Telecel aggregates}}\\
+Non-repayment rate & 4.1\% (6,170 of 149,667) & Archived cohort outcome counts \\
+Late repayment among repayers & 64.4\% (92,392 of 143,497) & Archived cohort outcome counts \\
+Transaction types and reference shares & 104 raw types in 8 categories & Counts over the transaction catalogue \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Set by design}}\\
+Windows & 90 days before, 60 days after the loan & Scenario assumption \\
+Transactions per borrower & Shifted gamma--Poisson, mean 150, minimum 2 & Scenario assumption \\
+Transaction timing & Uniform over the 90 days & Scenario assumption \\
+Amounts & Log-normal, median 50 units, $\sigma = 1$, clipped to $[0.01, 5000]$ & Scenario assumption \\
+Direction and counterparties & Fixed probabilities by category; pool of 32 & Scenario assumption \\
+Risk mechanism & $\beta$, $\gamma_L$, $\gamma_T$, $\tau_L$, $\tau_T$ (Section~\ref{sec:mechanism}) & Fixed before any model was fit \\
+Sensitivity settings & $\beta, \sigma \in \{0.5, 1, 1.5\}$; default rates 2\% and 8\% & Scenario assumption \\
+\bottomrule
+\end{tabular}
+\note{The cohort figures come from YARA's partnership with \partnername\ and are used only as summary targets. Amounts are in a scenario unit, not in any real currency.}
+\end{table}
+
+\subsubsection{Borrowers, Loans and Outcomes}
+
+The dataset contains 25,625 borrowers. Each borrower has a 90-day history of mobile-money transactions before one loan, taken on day 0, followed by a 60-day period in which the loan may be repaid. The dataset holds 3,921,503 events in total: each borrower's loan, repayment and penalty events, and pre-loan transactions (150 per borrower on average by design) in eight categories: airtime and data, bank and wallet transfers, betting, cash in, cash out, incoming payments, merchant and bill payments, and transfers.
+
+Each borrower $i$ has a hidden risk score $z_i$, drawn from a standard normal distribution, $z_i \sim N(0,1)$. The probability that the borrower does not repay within 60 days is
 \begin{equation}
 P(D_i = 1 \mid z_i) = \sigmoid(\alpha + \beta z_i), \label{eq:outcome}
 \end{equation}
-with $\beta = 1$. The intercept $\alpha = -3.589$ is set by bisection on an independent standard-normal reference sample so that the expected rate matches an archived cohort rate of 4.1\%.\footnote{The cohort figures come from YARA's partnership with \partnername\ and are used only as aggregate calibration targets.} Borrowers who repay do so either on time (between days 1 and 30) or late (between days 31 and 60, after a 1\% penalty). Whether a repayer is late is drawn independently of $z_i$, so lateness carries no information about risk. The realized sample has 8,723 on-time repayers, 15,856 late repayers and 1,046 non-repayers (4.08\%). The primary target throughout is non-repayment.
+where $\beta = 1$ controls how strongly risk affects default. The intercept $\alpha = -3.589$ is chosen (by bisection on a separate reference sample) so that the expected default rate equals the calibrated 4.1\%. Borrowers who repay do so either on time (days 1 to 30) or late (after a 1\% penalty, by day 60). Whether a repayment is late is decided at random, independently of $z_i$, so lateness tells us nothing about risk. In the final sample, 8,723 borrowers repaid on time, 15,856 repaid late and 1,046 did not repay (4.08\%). The share of late repayments among repayers is 64.5\%, close to the calibrated 64.4\%. Throughout the paper, the outcome to predict is non-repayment.
 
-\subsection{How risk reaches the history}
+\subsubsection{Reproduction}
 
-Risk enters the history through one channel only. Let $a_{ij}$ be the amount of borrower $i$'s $j$-th transaction, $d_{ij}$ its day, and $t_{ij} = (d_{ij}+45)/45$ its time rescaled to $[-1,1)$. Then
+Running the generator's seeded random streams again for all 25,625 borrowers gives back every transaction count, every amount (largest difference 0.0) and every direction (incoming or outgoing) in the dataset. It also recovers the order and shares of the 104 transaction types. The rebuilt values of $z_i$ are used to compute the oracle and the ceiling.
+
+\subsection{Data-Generating Mechanism}\label{sec:mechanism}
+
+Risk affects the history only through transaction amounts. Let $a_{ij}$ be the amount of borrower $i$'s $j$-th transaction, $d_{ij} \in [-90, 0)$ its day, and $t_{ij} = (d_{ij}+45)/45$ its time, rescaled to lie between $-1$ and $1$. Then
 \begin{align}
 \log a_{ij} &= \log m + L_i + T_i\, t_{ij} + \varepsilon_{ij}, \qquad \varepsilon_{ij} \sim N(0, \sigma^2), \label{eq:amount}\\
-L_i &= a\, z_i + u_i, \qquad u_i \sim N(0, s_L^2), \label{eq:level}\\
-T_i &= b\, z_i + w_i, \qquad w_i \sim N(0, s_T^2), \label{eq:trend}
+L_i &= \gamma_L\, z_i + u_i, \qquad u_i \sim N(0, \tau_L^2), \label{eq:level}\\
+T_i &= \gamma_T\, z_i + w_i, \qquad w_i \sim N(0, \tau_T^2), \label{eq:trend}
 \end{align}
-with median $m = 50$ units, $\sigma = 1$, $a = 0.25$, $s_L = 0.25$, $b = 0.45$ and $s_T = 0.35$. Amounts are clipped to $[0.01, 5000]$ and rounded to two decimals. Riskier borrowers therefore transact at a higher level and with a steeper upward drift over the 90 days.
+with median amount $m = 50$ units, $\sigma = 1$, $\gamma_L = 0.25$, $\tau_L = 0.25$, $\gamma_T = 0.45$ and $\tau_T = 0.35$. Here $L_i$ is the borrower's level (typical amount) and $T_i$ is the borrower's trend (how fast the amounts grow over the 90 days), while $u_i$, $w_i$ and $\varepsilon_{ij}$ are random noise. Amounts are limited to the range $[0.01, 5000]$ and rounded to two decimals. As a result, riskier borrowers make larger transactions, and their amounts rise faster over the 90 days. The trend carries more of the risk signal than the level ($\gamma_T > \gamma_L$). This choice makes the timing of amounts important, which is what separates summary features from models that read the sequence.
 
-Everything else is drawn from random streams independent of $z_i$: the number of transactions (a shifted gamma-Poisson with mean 150), their days (uniform), their categories (fixed shares), their direction (category-specific probabilities) and their counterparties (uniform over a pool of 32). This gives three feature groups. \textit{Amount signal} covers every feature computed from amounts. \textit{Precision proxies} (event count, mean gap between events, number of counterparties) are independent of $z_i$ but set how much evidence the amounts carry, so a Bayes-optimal rule may use them. \textit{Pure nulls} (share of incoming transactions and the eight category shares) are independent of both $z_i$ and the amounts.
+Everything else is drawn at random, independently of $z_i$: the number of transactions, their days, categories and directions, and the people or businesses involved (the counterparties). Figure~\ref{fig:mechanism} shows this structure.
 
-\subsection{Reproduction}
+\begin{figure}[!tb]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,scale=0.92,transform shape]
+  \node[var, text width=24mm] (D) at (0,0) {Non-repayment\\$D_i$};
+  \node[lat] (z) at (3,0) {$z_i$};
+  \node[var] (L) at (5.3,0.95) {Level $L_i$};
+  \node[var] (T) at (5.3,-0.95) {Trend $T_i$};
+  \node[var, text width=21mm] (amt) at (8.2,0) {Log amounts\\$\log a_{ij}$};
+  \node[var, draw=sig, text=sig, text width=30mm] (fa) at (12.0,0) {\textbf{Amount signal}\\total, mean, s.d., min, max,\\net flow; level, slope};
+  \node[var, text width=34mm] (st) at (8.2,-3.25) {Count, days, categories,\\direction, counterparties};
+  \node[var, draw=prox, text=prox, text width=30mm] (fp) at (12.0,-2.4) {\textbf{Precision proxies}\\event count, mean gap,\\counterparties};
+  \node[var, draw=nul, text=nul, text width=30mm] (fn) at (12.0,-4.0) {\textbf{Pure nulls}\\incoming share,\\eight category shares};
 
-The generator draws every quantity from a named, seeded random stream. Re-running those streams for all 25,625 borrowers reproduced every event count, every one of the 3.86 million amounts (largest absolute difference 0.0) and every direction flag in the released file. The order and shares of the 104 raw transaction types were recovered from the same streams, and regenerating the dataset with them reproduced every main result exactly.
+  \draw[->, thick] (z) -- node[lbl, above] {$\beta$} (D);
+  \draw[->, thick] (z) -- node[lbl, above left=-2pt] {$\gamma_L$} (L.west);
+  \draw[->, thick] (z) -- node[lbl, below left=-2pt] {$\gamma_T$} (T.west);
+  \draw[->, thick] (L.east) -- (amt);
+  \draw[->, thick] (T.east) -- node[lbl, below right=-2pt] {$\times\,t_{ij}$} (amt);
+  \draw[->, thick, sig] (amt) -- (fa);
+  \draw[->, thick, prox] (st.east) -- (fp.west);
+  \draw[->, thick, nul] (st.east) -- (fn.west);
+  \draw[->, thick, densely dotted, prox] (st.north) -- node[lbl, right, text=prox] {sets $n_i$ and $t_{ij}$} (amt.south);
 
-% ------------------------------------------------------------------
-\section{Oracle and Observable Ceiling}\label{sec:ceilings}
-% ------------------------------------------------------------------
+  \node[noise] (u) at (5.3,2.0) {$u_i$}; \draw[->, black!45] (u) -- (L);
+  \node[noise] (w) at (5.3,-2.0) {$w_i$}; \draw[->, black!45] (w) -- (T);
+  \node[noise] (e) at (8.2,1.25) {$\varepsilon_{ij}$}; \draw[->, black!45] (e) -- (amt);
+  \node[noise, align=center] at (8.2,-4.25) {seeded streams\\independent of $z_i$};
 
-The \textit{oracle} predicts with the generator's own probability, $\sigmoid(\alpha + \beta z_i)$. No model can do better, but no model sees $z_i$.
+  \begin{scope}[on background layer]
+    \node[grp, draw=black!35, inner sep=7pt, fit=(z)(L)(T)(amt)(u)(w)] (box) {};
+  \end{scope}
+  \node[lbl, text=black!60, anchor=south] at (box.north) {the only path from risk to the history};
+\end{tikzpicture}
+\caption{The data-generating mechanism and the three feature groups}\label{fig:mechanism}
+\note{The hidden score $z_i$ affects default directly and the log amounts through the level $L_i$ and trend $T_i$; grey labels are noise. Everything else is drawn independently of $z_i$ and only sets how much the amounts reveal (dotted arrow). Colours mark the three feature groups.}
+\end{figure}
 
-The \textit{observable ceiling} is the best prediction available from the history. Write $r_{ij} = \log a_{ij} - \log m$, stack borrower $i$'s values into $r_i$, and let $U_i$ be the $n_i \times 2$ matrix with rows $(1, t_{ij})$. Under (\ref{eq:amount})--(\ref{eq:trend}), and ignoring clipping and rounding,
+\subsubsection{Feature Groups and the Meaning of Irrelevant}\label{sec:groups}
+
+Because the mechanism is known, every feature falls into one of three groups. \textit{Amount signal} features are all features computed from amounts; they carry the risk information. \textit{Precision proxies} (number of transactions, average gap between transactions, number of counterparties) are unrelated to $z_i$, but they decide how many amounts we see and when, and so how much the amounts can tell us. A best-possible model may therefore use them. \textit{Pure nulls} (the share of incoming transactions and the shares of the eight categories) are unrelated to $z_i$, to the amounts and to the outcome, whatever else is known. A pure null is therefore irrelevant in the strongest sense: the generator never uses it, and it says nothing about default. Any credit given to a pure null is therefore an error about the data, even when it correctly describes what the model does.
+
+\subsection{Oracle and Observable Ceiling}\label{sec:ceilings}
+
+The \textit{oracle} predicts using the generator's own default probability, $\sigmoid(\alpha + \beta z_i)$. No prediction can be better than this, but no real model can see $z_i$.
+
+The \textit{observable ceiling} is the best prediction possible from the transaction history alone. Write $r_{ij} = \log a_{ij} - \log m$ for each log amount measured from the median, collect borrower $i$'s values in a vector $r_i$, and let $U_i$ be the $n_i \times 2$ matrix whose rows are $(1, t_{ij})$. Under equations (\ref{eq:amount})--(\ref{eq:trend}), and ignoring the limits and rounding of amounts,
 \begin{equation}
-r_i \mid z_i \sim N\!\left(z_i h_i,\; \Sigma_i\right), \qquad h_i = U_i c, \quad \Sigma_i = \sigma^2 I + U_i D U_i^{\top},
+r_i \mid z_i \sim N\!\left(z_i h_i,\; \Sigma_i\right), \qquad h_i = U_i c, \quad \Sigma_i = \sigma^2 I + U_i \Omega U_i^{\top},
 \end{equation}
-with $c = (a, b)^{\top}$ and $D = \mathrm{diag}(s_L^2, s_T^2)$. With the standard-normal prior, the posterior of $z_i$ is exactly Gaussian:
+with $c = (\gamma_L, \gamma_T)^{\top}$ and $\Omega = \mathrm{diag}(\tau_L^2, \tau_T^2)$. Since $z_i$ starts from a standard normal distribution, its distribution after seeing the amounts (the posterior) is also normal:
 \begin{equation}
 z_i \mid r_i \sim N(\mu_i, v_i), \qquad v_i = \left(1 + h_i^{\top} \Sigma_i^{-1} h_i\right)^{-1}, \qquad \mu_i = v_i\, h_i^{\top} \Sigma_i^{-1} r_i. \label{eq:posterior}
 \end{equation}
-By the Woodbury identity, $\mu_i$ and $v_i$ depend on the data only through five sums: $n_i$, $\sum_j t_{ij}$, $\sum_j t_{ij}^2$, $\sum_j r_{ij}$ and $\sum_j t_{ij} r_{ij}$. The ceiling is the posterior expectation of the default probability,
+Using the Woodbury identity, $\mu_i$ and $v_i$ depend on the data only through five sums: $n_i$, $\sum_j t_{ij}$, $\sum_j t_{ij}^2$, $\sum_j r_{ij}$ and $\sum_j t_{ij} r_{ij}$. The ceiling is the average default probability over this posterior:
 \begin{equation}
 \tilde{p}_i = E\left[\sigmoid(\alpha + \beta z_i) \mid r_i\right] = \int \sigmoid(\alpha + \beta z)\, \phi(z; \mu_i, v_i)\, dz, \label{eq:ceiling}
 \end{equation}
-computed by 64-node Gauss--Hermite quadrature. Because $z_i$ reaches the history only through amounts, no model of the history can beat $\tilde{p}_i$ in expectation.
+computed numerically with 64-point Gauss--Hermite quadrature. Because $z_i$ affects the history only through amounts, $\tilde{p}_i$ is the true probability of default given everything in the history. So, over a large population, no model can beat it on the Brier score or log loss, and no model can rank borrowers better (that is, reach a higher AUC). On a finite test set, however, a model can beat it by luck. A model that scores above the ceiling therefore points to random noise or to a data leak, not to a better model.
 
-The posterior is well calibrated against the true $z_i$. Regressing $z_i$ on $\mu_i$ gives a slope of 1.003, and the standardized error $(z_i - \mu_i)/\sqrt{v_i}$ has variance 0.997, staying near 1 in every quartile of activity. The ceiling's mean predicted default rate is 4.11\%, against 4.08\% observed.
+The posterior matches the rebuilt values of $z_i$ well. Regressing $z_i$ on $\mu_i$ gives a slope of 1.003, and the standardized error $(z_i - \mu_i)/\sqrt{v_i}$ has a variance of 0.997; the ideal value for both is 1. The variance stays close to 1 in each quarter of borrowers sorted by number of transactions. The ceiling predicts an average default rate of 4.11\%, compared with 4.08\% observed.
 
-% ------------------------------------------------------------------
-\section{Study Design}\label{sec:design}
-% ------------------------------------------------------------------
+\subsection{Study Design}\label{sec:design}
 
-The design follows the ADEMP frame \citep{morris2019}. The \textit{aims} are to measure how close standard credit models come to the observable ceiling and how much credit standard explanations give to known nulls. The \textit{data-generating mechanism} is Section~\ref{sec:generator}, at the calibrated setting and at ten others. The \textit{estimands} are test-set discrimination and calibration, the share of the ceiling gap closed, and attribution shares by feature group. The \textit{methods} and \textit{performance measures} follow.
+The study design follows the ADEMP framework \citep{morris2019}, which asks a study to state its aims, data-generating mechanism, targets, methods and performance measures. The study has two aims: to measure how much of the observable ceiling standard credit models reach, and how much importance standard explanation tools give to pure nulls. Every model and evaluation setting comes from the generator's contract (its fixed specification file); none was chosen from test results, and no model is favoured. Figure~\ref{fig:design} shows the parts of the study.
 
-\subsection{Splits and features}
+\begin{figure}[!tb]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,scale=0.92,transform shape]
+  \node[box] (cal) at (0,-1.6) {Aggregate statistics from Telecel data};
+  \node[box] (gen) at (3.15,-1.6) {Frozen seeded generator\\25,625 borrowers};
+  \node[box] (grid) at (3.15,1.5) {Sensitivity grid:\\11 regenerated settings};
+  \node[box] (rec) at (6.3,0) {Rebuild $z_i$ exactly from the streams};
+  \node[box] (ceil) at (9.45,0) {Oracle and\\observable ceiling};
+  \node[box] (feat) at (6.3,-1.6) {Frozen split; contract, + level and slope, sequences};
+  \node[box] (mod) at (9.45,-1.6) {Logistic, LightGBM, GRU; controls};
+  \node[box] (grp) at (6.3,-3.3) {Known feature groups};
+  \node[box] (att) at (9.45,-3.3) {Attributions\\(six methods)};
+  \node[box, fill=black!5, minimum height=27mm] (ev1) at (12.6,-0.8) {\textbf{Prediction}\\share of the gap to the ceiling closed;\\paired bootstrap};
+  \node[box, fill=black!5] (ev2) at (12.6,-3.3) {\textbf{Explanation}\\share of credit to pure nulls};
 
-I use the generator's frozen borrower-level split: 60\% train (15,375), 20\% validation (5,125) and 20\% test (5,125), stratified on the three-class label, with 15\% of the training set held out for early stopping. The test set contains 210 non-repayers. Static models use the contract's 18 summary features: event count, total, mean, standard deviation, minimum and maximum amount, mean gap between events, unique counterparties, incoming share, net flow, and the eight category shares. An \textit{augmented} set adds two features per borrower: the intercept and slope of a least-squares fit of log amount on $t_{ij}$. Sequence models read every pre-loan event, untruncated, as a 12-dimensional vector (log amount, direction, gap, day and eight category indicators), standardized on the training fit set.
+  \draw[flow] (cal) -- (gen);
+  \draw[flow] (gen) -- (grid);
+  \draw[flow] (gen.north east) -- (rec.west);
+  \draw[flow] (gen) -- (feat);
+  \draw[flow] (gen.south east) -- (grp.west);
+  \draw[flow] (rec) -- (ceil);
+  \draw[flow] (feat) -- (mod);
+  \draw[flow] (mod) -- (att);
+  \draw[flow] (grp) -- (att);
+  \draw[flow] (ceil.east) -- (ceil.east -| ev1.west);
+  \draw[flow] (mod.east) -- (mod.east -| ev1.west);
+  \draw[flow] (att) -- (ev2);
+  \draw[flow, dashed] (grid.east) -| node[lbl, above, pos=0.25] {data, ceilings and static models rerun per setting} (ev1.north);
+\end{tikzpicture}
+\caption{Study design}\label{fig:design}
+\note{Telecel summary figures calibrate the generator. The rebuilt risk scores give the oracle and the ceiling, the generator's splits feed the models, and its structure fixes the feature groups. The sensitivity analysis repeats the prediction analysis on eleven new datasets.}
+\end{figure}
+
+
+\subsection{Partitions and Features}
+
+I use the generator's fixed split of borrowers: 60\% for training (15,375), 20\% for validation (5,125) and 20\% for testing (5,125). Each part keeps the same share of the three outcomes, and 15\% of the training set is held back to decide when to stop training (early stopping). The test set contains 210 non-repayers. The \textit{static} models, which take one row of features per borrower, use the contract's 18 summary features: number of transactions; total, mean, standard deviation, minimum and maximum amount; average gap between transactions; number of counterparties; share of incoming transactions; net flow (money in minus money out); and the eight category shares. The \textit{augmented} feature set adds two features per borrower: the intercept and slope of a straight line fitted by least squares to log amount against $t_{ij}$. These are simple estimates of $L_i$ and $T_i$. The sequence model reads every transaction before the loan, in time order, as a list of 12 numbers: log amount, direction, gap since the previous transaction, day, and eight category indicators. Features are scaled using statistics from the training borrowers only.
 
 \subsection{Models}
 
-\textit{Logistic regression} uses an L2 penalty with strength chosen on validation average precision from $\{0.001, 0.01, 0.1, 1, 10\}$. \textit{LightGBM} \citep{ke2017} uses learning rate 0.03, 15 leaves, at least 50 observations per leaf, 80\% row and column subsampling and early stopping after 50 rounds, with five seeds. The \textit{GRU} \citep{cho2014} has one layer of 64 units and a linear output, trained with Adam at learning rate 0.0005, batch size 64, at most 20 epochs and early stopping with patience 5, with five seeds. These are the generator contract's settings. Primary fits are unweighted, so that predicted probabilities can be compared with the ceiling; fits with balanced class weights, the contract's own policy, are reported as a secondary analysis.
+\textit{Logistic regression} uses an L2 penalty, whose inverse strength is chosen from $\{0.001, 0.01, 0.1, 1, 10\}$ by average precision on the validation set. \textit{LightGBM} \citep{ke2017}, a gradient-boosted tree model, uses a learning rate of 0.03, 15 leaves, at least 50 observations per leaf, and 80\% of rows and columns sampled in each round, and it stops after 50 rounds without improvement. The \textit{GRU} \citep{cho2014}, a recurrent neural network, has one layer of 64 units and a linear output. It is trained with the Adam optimizer at a learning rate of 0.0005, in batches of 64, for at most 20 epochs, and it stops after 5 epochs without improvement. LightGBM and the GRU are each trained five times with different random seeds, and their predictions are averaged. The main models are trained without class weights, so that their predicted probabilities can be compared with the ceiling. Models trained with balanced class weights, the contract's default, are reported as a secondary analysis.
 
 \subsection{Controls}
 
-Two controls come from the generator contract. In the \textit{label permutation} control, training labels are shuffled across borrowers, so every model should fall to chance. In the \textit{order shuffle} control, the GRU is trained and tested on sequences whose events are shuffled within each borrower. Each event keeps its own day stamp, so this control removes order but not timing.
+Two checks, called controls, come from the generator's contract. In the \textit{label permutation} control, the training labels are shuffled between borrowers, so every model should fall to chance. In the \textit{order shuffle} control, the GRU is trained and tested on transactions put into random order within each borrower. Each transaction keeps its own day.
 
 \subsection{Explanations}
 
-On the test set I compute absolute standardized coefficients for logistic regression; TreeSHAP \citep{lundberg2020} for LightGBM; permutation importance (the drop in average precision over 20 permutations) for both; and, for the GRU, integrated gradients \citep{sundararajan2017} per input channel (zero baseline, 32 steps, on all 210 test defaults and 790 other test borrowers) and channel mean-ablation. Each model's attributions are set to zero where negative and normalized to sum to one, then summed within the three feature groups. The \textit{reference} applies TreeSHAP and coefficients to models fit to permuted labels, where all attribution is spurious.
+On the test set I compute four kinds of explanation. For logistic regression I use the absolute value of each standardized coefficient. For LightGBM I use TreeSHAP \citep{lundberg2020}. For both, I use permutation importance: how much average precision falls when one feature is shuffled, averaged over 20 shuffles. For the GRU I use integrated gradients \citep{sundararajan2017} for each input channel, and channel ablation, which measures how much average precision falls when one channel is replaced by its mean. Integrated gradients start from a baseline of zero after scaling (the training mean for continuous channels and zero for indicator channels), use 32 steps, and are computed on all 210 test non-repayers and 790 other test borrowers. For each model, negative values are set to zero, the values are scaled to add up to one, and they are summed within the three feature groups. For the GRU, the gap and day channels count as precision proxies, and the direction and category channels count as pure nulls. Each tool is scored by the share it gives to pure nulls. As a reference, TreeSHAP and coefficients are also computed for models trained on shuffled labels, where all importance is meaningless.
 
-\subsection{Performance measures and uncertainty}
+\subsection{Evaluation and Inference}\label{sec:eval}
 
-I report test ROC-AUC, average precision (AP), Brier score and log loss. The \textit{share of the gap closed} is $(\mathrm{AUC} - 0.5)/(\mathrm{AUC}_{\text{ceiling}} - 0.5)$. Uncertainty comes from a paired borrower bootstrap of the locked test predictions with 1,000 draws and seed 42; every model is evaluated on the same draws, and models with several seeds are averaged within each draw. Model comparisons use paired differences.
+I report four test-set measures: ROC-AUC; average precision (AP), the contract's main measure, which focuses on how well a model finds the defaulters; the Brier score; and log loss. The last two measure how accurate the predicted probabilities are (lower is better). The \textit{share of the gap closed} measures how far a model gets from chance toward the ceiling: $(\mathrm{AUC} - 0.5)/(\mathrm{AUC}_{\text{ceiling}} - 0.5)$ for AUC, and $(\mathrm{AP} - \bar{y})/(\mathrm{AP}_{\text{ceiling}} - \bar{y})$ for AP, where $\bar{y}$ is the test default rate. A value of 1 means the model matches the ceiling. Uncertainty comes from a paired bootstrap: the test borrowers are resampled 1,000 times (seed 42), and every model is scored on the same resamples. These intervals show the uncertainty that comes from which borrowers happen to be in the test set; they do not show how results would vary across new datasets. Models are compared through paired differences. If the 95\% interval of a difference excludes zero, I call the difference clear. If it includes zero, the comparison is undecided; this does not mean that the two models are equal \citep{lakens2017}.
 
-\subsection{Sensitivity grid}
+\subsection{Sensitivity Analysis}
 
-I regenerate the data with the generator's own code at $\beta \in \{0.5, 1, 1.5\}$ crossed with $\sigma \in \{0.5, 1, 1.5\}$ at the calibrated default rate, plus default rates of 2\% and 8\% at $\beta = \sigma = 1$. All settings share seed 42, so $z_i$ and the outcome draws are paired across settings. Logistic regression and LightGBM (one seed) are fit in every setting, and the GRU (one seed) at $\beta = 0.5$ and $1.5$.
+To see whether the results depend on the chosen settings, I create new datasets with the generator's own code. The risk effect $\beta$ takes the values 0.5, 1 and 1.5, and the amount noise $\sigma$ takes the values 0.5, 1 and 1.5, giving nine combinations at the calibrated default rate. Two more datasets use default rates of 2\% and 8\% with $\beta = \sigma = 1$. All datasets use seed 42, so the risk scores and outcome draws match across them. Logistic regression and LightGBM (one seed each) are trained on every dataset, and the GRU (one seed) at $\beta = 0.5$ and $1.5$.
 
 % ------------------------------------------------------------------
 \section{Results}\label{sec:results}
 % ------------------------------------------------------------------
 
-\subsection{Prediction against the ceiling}
+\subsection{Prediction Against the Ceiling}\label{sec:res-main}
 
-Table~\ref{tab:main} reports the main results. Knowing $z_i$ gives a test AUC of 0.743; the best achievable from the history is 0.690, and the base-rate predictor's AP is 0.041. Logistic regression and LightGBM on the 18 contract features reach AUC 0.631 and 0.634, closing 69\% and 70\% of the gap to the ceiling. With the level and slope added, they reach 0.674 and 0.680, closing 91\% and 94\%. The GRU on raw sequences reaches 0.685 and closes 97\%, with all five seeds between 0.684 and 0.686.
+The standard summary features miss about 30\% of the signal that the history contains. A model that knew $z_i$ would reach a test AUC of 0.743, and the best possible from the history is 0.690 (Table~\ref{tab:main}). Logistic regression and LightGBM with the 18 contract features reach 0.631 and 0.634, closing 69\% and 70\% of the gap between chance and the ceiling. With the level and slope added, they reach 0.674 and 0.680, closing 91\% and 94\%. The GRU, reading the raw sequences, reaches 0.685 and closes 97\%. Measured with AP, the picture is the same except for one point: LightGBM with contract features closes only 55\% of the gap, compared with 73\% for logistic regression. The predicted probabilities are about equally accurate across the main models: Brier scores range from 0.0384 for the ceiling to 0.0390 for LightGBM with contract features.
 
-\begin{table}[!tbp]
+\begin{table}[!tb]
 \centering
-\caption{Test performance on the main dataset}\label{tab:main}
-\footnotesize\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}l c c c c c c@{}}
+\caption{Test performance against the oracle and the observable ceiling}\label{tab:main}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l c c c c c c c@{}}
 \toprule
-Model & Seeds & ROC-AUC [95\% CI] & AP [95\% CI] & Brier & Log loss & Gap closed \\
+& & & & & & \multicolumn{2}{c}{Gap closed} \\
+\cmidrule(l){7-8}
+Model & Seeds & ROC-AUC [95\% CI] & AP [95\% CI] & Brier & Log loss & AUC & AP \\
 \midrule
 \tabinput{table_main.tex}
 \bottomrule
 \end{tabular}
-\note{Test set of 5,125 borrowers with 210 non-repayers. Brackets are 95\% intervals from a paired borrower bootstrap (1,000 draws). Gap closed is $(\mathrm{AUC}-0.5)/(\mathrm{AUC}_{\text{ceiling}}-0.5)$. For models with several seeds, metrics are means over seeds. Contract features are the generator's 18 summary features; level and slope are the per-borrower intercept and slope of log amount on time. All fits are unweighted.}
+\note{Test set of 5,125 borrowers with 210 non-repayers; a model that guesses at random has an AP of 0.041. Brackets are 95\% intervals from a paired bootstrap (1,000 resamples). Gap closed: share of the distance from chance to the ceiling (Section~\ref{sec:eval}). Values for models with several seeds are means over seeds.}
 \end{table}
 
-Single-model intervals are wide, about $\pm 0.04$ in AUC, because the test set holds only 210 defaults. Paired differences, which share the same draws, separate the models (Table~\ref{tab:contrasts}). The level and slope raise AUC by 0.042 [0.026, 0.057] for logistic regression and 0.046 [0.024, 0.065] for LightGBM. Once they are added, the GRU is not distinguishable from LightGBM ($+0.005$ [$-0.011$, $+0.021$]) or logistic regression ($+0.011$ [$-0.004$, $+0.025$]), and the ceiling is not distinguishable from the GRU ($+0.006$ [$-0.002$, $+0.014$]).
+The interval for each single model is wide, about $\pm 0.04$ AUC, because the test set contains only 210 non-repayers. For this reason, the useful comparisons are the paired differences in the next subsection.
 
-\begin{table}[!tbp]
+
+\subsection{The Missing Trend}\label{sec:res-trend}
+
+Almost all of the gap between the summary features and the sequence model comes from the trend. Paired differences, which score both models on the same resamples, are much more precise (Table~\ref{tab:contrasts}). Adding the level and slope raises AUC by 0.042 [0.026, 0.057] for logistic regression and by 0.046 [0.024, 0.065] for LightGBM. With contract features only, the GRU beats LightGBM by 0.051 [0.025, 0.077]. Once the level and slope are added, the GRU's lead falls to 0.005 [$-0.011$, $0.021$] over LightGBM and 0.011 [$-0.004$, $0.025$] over logistic regression, and the GRU is 0.006 [$-0.002$, $0.014$] below the ceiling. None of these three differences is clear.
+
+\begin{table}[!tb]
 \centering
 \caption{Paired differences between models}\label{tab:contrasts}
 \footnotesize\setlength{\tabcolsep}{4pt}
@@ -209,43 +338,21 @@ Contrast & $\Delta$ AUC & 95\% CI & $\Delta$ AP & 95\% CI \\
 \tabinput{table_contrasts.tex}
 \bottomrule
 \end{tabular}
-\note{Differences on the same 1,000 paired bootstrap draws of the 5,125 test borrowers. An interval that excludes zero indicates a difference at the 5\% level.}
+\note{Differences on the same 1,000 bootstrap resamples of the 5,125 test borrowers. An interval that excludes zero marks a clear difference; an interval that includes zero means the comparison is undecided.}
 \end{table}
 
-Figure~\ref{fig:gap} shows the same comparison as shares of the gap closed. The pattern is the paper's first result: the advantage of the sequence model is almost entirely the trend that the contract features omit.
+\subsection{Controls and Class Weights}
 
-\begin{figure}[!tbp]
-\centering
-\includegraphics[width=0.62\textwidth]{../../results/figures/fig2_gap_closed.png}
-\caption{Share of the AUC gap to the observable ceiling closed by each model}\label{fig:gap}
-\note{Main test set (5,125 borrowers). Gap closed is $(\mathrm{AUC}-0.5)/(\mathrm{AUC}_{\text{ceiling}}-0.5)$; 1 means the model matches the best achievable from the history. LightGBM and the GRU average five seeds. Bars are 95\% paired bootstrap intervals.}
-\end{figure}
+Both controls behave as expected. With shuffled labels, logistic regression, LightGBM and the GRU fall to AUC 0.535, 0.475 and 0.539, close to chance. Shuffling the order of transactions lowers the GRU's AUC by 0.024 [0.006, 0.042], to 0.661, but does not remove the trend, because each transaction keeps its day. The contract's order-shuffle control therefore tests whether the model uses the order of events, not whether it uses their timing.
 
-\subsection{Controls and class weights}
+Balanced class weights, the contract's default, leave the AUC of logistic regression and the GRU almost unchanged, but they make the predicted probabilities much worse: the Brier score rises from about 0.039 to between 0.197 and 0.224. For LightGBM they also lower AUC, to 0.557 with contract features and 0.619 with the level and slope.
 
-The controls behave as designed. With permuted labels, logistic regression, LightGBM and the GRU fall to AUC 0.535, 0.475 and 0.539. Shuffling event order costs the GRU 0.024 AUC [0.006, 0.042], reaching 0.661, but does not erase the trend, because each event keeps its day stamp. The order-shuffle control in the generator contract therefore tests whether the model uses order, not whether it uses timing.
-
-Balanced class weights, the contract's default policy, leave the AUC of logistic regression and the GRU nearly unchanged but destroy calibration, raising the Brier score from about 0.038 to between 0.197 and 0.224 (Table~\ref{tab:balanced}). For LightGBM they also cost discrimination: AUC falls to 0.557 on contract features and 0.619 with the trend. Comparisons with the probabilistic ceiling therefore use unweighted fits.
-
-\begin{table}[!tbp]
-\centering
-\caption{Fits with balanced class weights}\label{tab:balanced}
-\small
-\begin{tabular}{@{}l c c c c@{}}
-\toprule
-Model & ROC-AUC & AP & Brier & Log loss \\
-\midrule
-\tabinput{table_balanced.tex}
-\bottomrule
-\end{tabular}
-\note{Seed 0 for LightGBM and the GRU. Compare with the unweighted fits in Table~\ref{tab:main}.}
-\end{table}
 
 \subsection{Sensitivity}
 
-The main pattern holds in all eleven settings (Table~\ref{tab:grid}, Figure~\ref{fig:grid}). A stronger risk effect lifts the oracle, the ceiling and every model together. In every setting, the level and slope move both static models closer to the ceiling, most when the signal is weak: at $\beta = 0.5$ and $\sigma = 1.5$, LightGBM on contract features falls to AUC 0.493 while the augmented model reaches 0.550. Transaction-level amount noise moves the ceiling little (0.693 to 0.685 at $\beta = 1$), because borrower-level noise in level and trend dominates. The single GRU run at $\beta = 0.5$ reaches 0.586 against a ceiling of 0.588; the single run at $\beta = 1.5$ reached its best early-stopping loss at the second epoch and 0.716 against 0.745. One seed per setting cannot say whether that shortfall is typical.
+The main pattern holds in all eleven datasets (Table~\ref{tab:grid}). A stronger risk effect raises the oracle, the ceiling and every model together. In every dataset, the level and slope raise the AUC of both static models, by 0.006 to 0.059 for logistic regression and by 0.019 to 0.057 for LightGBM. More noise in individual amounts lowers the ceiling only a little (from 0.693 to 0.685 as $\sigma$ grows, at $\beta = 1$), because most of the noise comes from differences between borrowers in level and trend. The dataset with $\beta = \sigma = 1$ and a 4.1\% default rate recreates the main setting: its oracle, ceiling and logistic regression results match the main study to three decimals. The single GRU run at $\beta = 0.5$ reaches 0.586, against a ceiling of 0.588. The single run at $\beta = 1.5$ reaches 0.716, against a ceiling of 0.745, which is below both augmented static models. With only one seed per setting, we cannot tell whether this shortfall is typical.
 
-\begin{table}[!tbp]
+\begin{table}[!tb]
 \centering
 \caption{Test ROC-AUC across the sensitivity grid}\label{tab:grid}
 \footnotesize\setlength{\tabcolsep}{4pt}
@@ -258,21 +365,15 @@ $\beta$ & $\sigma$ & Default rate & Oracle & Ceiling & Logistic & LightGBM & Log
 \tabinput{table_grid.tex}
 \bottomrule
 \end{tabular}
-\note{Each row is a dataset regenerated with the generator's own code at seed 42; default rates are realized. Static models use one seed; the GRU was fit only at $\beta \in \{0.5, 1.5\}$ with $\sigma = 1$ and the calibrated rate. The row $\beta = \sigma = 1$, 4.1\% reproduces the main dataset. Bootstrap intervals for every cell are in the replication files.}
+\note{Each row is a new dataset made with the generator's own code at seed 42; default rates are the observed ones. Static models use one seed; the GRU was trained only at $\beta \in \{0.5, 1.5\}$ with $\sigma = 1$ and the calibrated rate. Bootstrap intervals for every cell are in the replication files.}
 \end{table}
 
-\begin{figure}[!tbp]
-\centering
-\includegraphics[width=\textwidth]{../../results/figures/fig1_ceiling_by_signal.png}
-\caption{Test ROC-AUC against the oracle and the observable ceiling}\label{fig:grid}
-\note{Left: risk effect size $\beta$ at $\sigma = 1$. Right: transaction amount noise $\sigma$ at $\beta = 1$. Calibrated default rate throughout. Static models use one seed; the GRU point at $\beta = 1$ is the five-seed mean from the main study. Bars are 95\% paired bootstrap intervals.}
-\end{figure}
 
-\subsection{Explanations against known nulls}
+\subsection{Explanations Against Known Nulls}\label{sec:res-explain}
 
-Table~\ref{tab:attr} and Figure~\ref{fig:attr} report how each explanation method divides its credit among the three feature groups. Methods that read model internals give substantial credit to pure nulls: 24\% and 28\% for TreeSHAP on LightGBM, 15\% and 18\% for logistic coefficients, and 13\% for integrated gradients on the GRU. These shares are well below the no-signal reference of 52\% to 65\% from models fit to permuted labels, so the methods do find the signal, but they are far from zero. TreeSHAP's null share is stable across seeds (standard deviation 1 to 2 points), so the credit is systematic, not noise in a single fit.
+Every explanation tool finds the real signal, but every one also gives some importance to pure nulls (Table~\ref{tab:attr}, Figure~\ref{fig:attr}). Tools that look inside the model give pure nulls 24\% and 28\% (TreeSHAP on LightGBM), 15\% and 18\% (logistic regression coefficients) and 13\% (integrated gradients on the GRU). These shares are much lower than the 52\% to 65\% that the same tools give for models trained on shuffled labels, so the tools do tell signal from noise. But they are far from zero. TreeSHAP's pure-null share changes by only 1 to 2 percentage points between seeds, so this false credit is consistent, not an accident of one training run.
 
-\begin{table}[!tbp]
+\begin{table}[!tb]
 \centering
 \caption{Share of attribution by feature group (\%)}\label{tab:attr}
 \footnotesize\setlength{\tabcolsep}{4pt}
@@ -290,46 +391,60 @@ Model & Features & Method & Seeds & Amount signal & Precision proxy & Pure null 
 \tabinput{table_attr_c.tex}
 \bottomrule
 \end{tabular}
-\note{Test set. Attributions set to zero where negative and normalized to sum to 100 within each model; pure-null shares show mean $\pm$ standard deviation over model seeds where several were fit. Amount signal: all amount-based features, and level and slope where added. Precision proxy: event count, mean gap and counterparties (for the GRU, gap and day channels). Pure null: incoming share and category shares (for the GRU, direction and category channels).}
+\note{Test set. Negative values are set to zero and the rest are scaled to add up to 100 within each model. Pure-null shares show the mean $\pm$ standard deviation across seeds where several were trained. Amount signal: all amount-based features, plus level and slope where added. Precision proxy: number of transactions, average gap and counterparties (for the GRU, the gap and day channels). Pure null: incoming share and category shares (for the GRU, the direction and category channels).}
 \end{table}
 
-Performance-based methods are cleaner for two of the three models. Permutation importance gives pure nulls 5\% on logistic regression, and channel ablation gives 2\% on the GRU. On LightGBM, however, permutation importance gives 16\% and 17\%, and on contract features its null share varies by 16 points across seeds, echoing the instability of permutation importance under noise variables reported by \citet{strobl2007}. Here the nulls are independent of both risk and amounts, so the false credit cannot come from extrapolation under correlation \citep{hooker2021}; it reflects what the fitted model learned from noise.
+Performance-based tools, which measure how much accuracy drops when a feature is removed or shuffled, do better for two of the three models. Permutation importance gives pure nulls 5\% for logistic regression, and channel ablation gives 2\% for the GRU. For LightGBM, however, permutation importance gives 16\% and 17\%, and with contract features this share varies by 16 percentage points between seeds. Because the pure nulls are unrelated to both risk and amounts, this credit cannot come from links between features \citep{hooker2021,kumar2020}. Instead, the trees have learned some splits on pure noise, and shuffling the test data then helps or hurts these splits by chance.
 
-The two GRU methods also disagree about time. Integrated gradients gives 13\% of credit to the day channel and 8\% to the gap channel, while ablating the day channel to its mean costs nothing in AP. The model can still read the trend from event order once day stamps are removed, which agrees with the order-shuffle control.
-
-\begin{figure}[!tbp]
+\begin{figure}[!tb]
 \centering
-\includegraphics[width=\textwidth]{../../results/figures/fig3_attribution_nulls.png}
-\caption{Share of attribution given to amount signal, precision proxies and known nulls}\label{fig:attr}
-\note{Each bar is one model and method pair on the main test set, averaged over model seeds where several were fit; text gives the known-null share (mean $\pm$ standard deviation over seeds). Top four bars: models fit to permuted labels, where all attribution is spurious.}
+\includegraphics[width=0.72\textwidth]{../../results/figures/fig3_attribution_nulls.png}
+\caption{Share of attribution given to amount signal, precision proxies and pure nulls}\label{fig:attr}
+\note{Each bar is one model and tool on the main test set, averaged over seeds where several were trained. The number on the right is the pure-null share (mean $\pm$ standard deviation across seeds). The top four bars are models trained on shuffled labels, where all importance is meaningless.}
 \end{figure}
+
+\subsection{The GRU's Time Channels}
+
+The two GRU tools disagree about time. Integrated gradients give 13\% of the importance to the day channel and 8\% to the gap channel. Yet replacing the day channel with its mean lowers AP in none of the five seeds, while removing the amount channel lowers AP by 0.056 on average. Once the days are removed, the GRU can still read the trend from the order of the transactions, which agrees with the order-shuffle control. So integrated gradients give credit to an input the model does not need. This happens because integrated gradients measure how the output changes as the input moves away from a baseline, not whether the model's accuracy depends on that input.
 
 % ------------------------------------------------------------------
 \section{Discussion}\label{sec:discussion}
 % ------------------------------------------------------------------
 
-\paragraph{For model builders.} The gap between hand-built features and sequence models is a feature-design problem as much as a model-choice problem. In this setting a single slope per borrower recovers most of what the GRU learns, and the summary features left that slope out. Where a sequence model beats summary features on real data, the result here suggests looking for the temporal statistic the summaries omit before attributing the gain to the architecture.
+\paragraph{For people who build models.} The gap between hand-made features and sequence models is mainly a feature-design problem. Here, two features per borrower capture most of what the GRU learns. When a sequence model beats summary features on real data, it is worth looking for a time-based feature the summaries miss before crediting the neural network.
 
-\paragraph{For model validators and regulators.} An explanation that names a feature does not show that the feature matters. Up to 28\% of TreeSHAP credit on a well-performing LightGBM model went to features with no relation to risk, and that share was stable enough to look trustworthy. Validation that relies on attributions should at least compare them with a permuted-label reference, as done here, and prefer performance-based importance on refit-stable models. The choice of explanation method changed the false-credit share from 2\% to 28\%, more than the choice of model.
+\paragraph{For people who check models, and for regulators.} An explanation that names a feature does not prove that the feature matters for risk. TreeSHAP's credit to pure nulls was stable across seeds, so it would look trustworthy in a model review. For the same model, the choice of tool changed the pure-null share from 16\% to 28\% (LightGBM), 5\% to 18\% (logistic regression) and 2\% to 13\% (GRU). Two simple checks follow: compare each explanation with the same tool on a model trained on shuffled labels, and prefer performance-based importance repeated over several seeds.
 
-\paragraph{For calibrated studies of credit.} Calibrating a generator from Telecel data, as here, gives explanations a target that real data cannot. The same approach could test fairness audits, monitoring rules or adverse-action reasons against known truth.
 
-\paragraph{Limitations.} First, the results describe one simple generator: one latent factor acting through amounts, with independent noise elsewhere. Real risk may act through timing, counterparties or categories, and through interactions the generator excludes. Second, each sensitivity setting is a single generated dataset and most grid fits use one seed, so the study reports bootstrap and seed spread but not the replication across datasets with Monte Carlo errors that \citet{morris2019} recommend. Third, the ceiling ignores clipping and rounding of amounts; the posterior checks show no sign that this matters. Fourth, attribution truth is defined at the level of feature groups, and precision proxies may be legitimately useful, so only pure-null credit is scored as error. Finally, the test set holds 210 defaults, which limits the precision of single-model comparisons.
+% ------------------------------------------------------------------
+\section{Limitations}\label{sec:limitations}
+% ------------------------------------------------------------------
+
+The results come from one generator, in which a single hidden factor acts through the level and trend of amounts. Real risk may also act through timing, counterparties or categories, and through interactions the generator leaves out. The intervals reflect only which borrowers are in the test set, within one dataset; each sensitivity setting is a single dataset, mostly with one seed, so the study does not repeat the analysis across many datasets as \citet{morris2019} recommend. With 210 test non-repayers, differences below about 0.02 AUC cannot be detected.
+
+
+Model settings were not tuned, so each model may perform below its best. The ceiling ignores the limits and rounding of amounts, though the checks in Section~\ref{sec:ceilings} show no sign that this matters. Precision proxies may be useful, so only credit to pure nulls counts as an error, and integrated gradients depend on the chosen baseline.
 
 % ------------------------------------------------------------------
 \section{Conclusion}\label{sec:conclusion}
 % ------------------------------------------------------------------
 
-On mobile-money histories calibrated from Telecel data, with a known risk mechanism, standard credit models on the usual summary features close about 70\% of the gap to the best achievable prediction. One trend feature closes most of the rest, after which a GRU, LightGBM and logistic regression are indistinguishable from each other and from the ceiling. Explanation methods find the true signal but give 13\% to 28\% of their credit to features that carry no information when they read model internals, and 2\% to 17\% when they measure performance. A ground-truth dataset calibrated from Telecel data gives credit modelling an absolute yardstick and gives explanation methods a test they cannot otherwise receive. Extending the generator to richer mechanisms and replicating across many calibrated datasets are the natural next steps.
+When the true causes of default are known, standard credit models using the usual summary features miss about 30\% of the available signal, and the missing part is the trend in amounts. Adding it, as two hand-made features or through a sequence model, brings the models close to the ceiling. Explanation tools find the true signal but give a stable share of their importance to features that carry none, and this share depends more on the tool than on the model. Data with a known risk mechanism, calibrated from Telecel data, give credit models a fixed reference point and give their explanations a test that real lending data cannot.
 
 % ------------------------------------------------------------------
+\section*{Data and Code Availability}
+% ------------------------------------------------------------------
+
+The dataset calibrated from Telecel data is not released. The fixed generator rebuilds it exactly, byte for byte, from its contract, calibration files and seed, and checks it against a recorded SHA-256 hash. The generator, the contract, the calibration files and the scripts that produce every number, table and figure in this paper are available from the author. All computation runs on two CPU threads without a GPU, in Python 3.13 with package versions fixed in a lock file. No individual Telecel customer record was used to build the dataset or appears in it.
+
+% ------------------------------------------------------------------
+\begin{multicols}{2}
+{\footnotesize
+\setlength{\bibsep}{2pt plus 1pt}
 \bibliographystyle{plainnat}
 \bibliography{references}
+}
+\end{multicols}
 
 % ------------------------------------------------------------------
-\appendix
-\section{Replication}\label{app:replication}
-
-All results come from the scripts in the replication package, which import the generator's own modules unchanged. Steps: (1) rebuild $z_i$ and verify the dataset; (2) compute the oracle and ceiling; (3) fit logistic regression, LightGBM and the GRU with controls; (4) compute explanations; (5) regenerate and refit the sensitivity grid; (6) bootstrap; (7) draw figures. A clean rerun of steps 1 to 4 from the package into empty folders reproduced every value exactly. GRU training took about 42 seconds per epoch on two CPU cores; the full study took about 2.5 hours of computation. Software: Python 3.13, NumPy 2.5, pandas 3.0, SciPy 1.18, scikit-learn 1.9, LightGBM 4.7, PyTorch 2.15.
-
 \end{document}
