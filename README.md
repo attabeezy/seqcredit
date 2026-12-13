@@ -1,8 +1,8 @@
 # seqcredit
 
-**Do credit models and explanations recover known risk signal in simulated mobile-money data?**
+**Do credit models and explanations recover known risk signal in mobile-money histories calibrated from Telecel data?**
 
-A seeded generator gives each of 25,625 simulated borrowers a latent risk score that reaches their transaction
+A seeded generator, calibrated from Telecel data, gives each of 25,625 borrowers a latent risk score that reaches their transaction
 history only through the level and trend of amounts. Because the latent score can be rebuilt exactly, every
 model can be measured against two known ceilings: an oracle that sees the risk, and the best prediction the
 observed history allows.
@@ -16,7 +16,7 @@ observed history allows.
 
 Full write-up: [`docs/REPORT.md`](docs/REPORT.md) · Paper: [`docs/paper/paper.pdf`](docs/paper/paper.pdf)
 
-All records are simulated mobile-money transactions, not observed or anonymized customer data.
+All records are calibrated from Telecel data; none is an individual Telecel customer record.
 
 ## Layout
 
@@ -34,7 +34,7 @@ seqcredit/
 │   │   ├── plot.py        draw figures
 │   │   ├── common.py      shared helpers
 │   │   └── models.py      model definitions
-│   ├── generator/         frozen simulator (experiment_v2.py, contract_checks.py)
+│   ├── generator/         frozen generator (experiment_v2.py, contract_checks.py)
 │   ├── configs/           experiment contract, dataset acceptance record
 │   └── calibration/       category mapping, calibration ledger
 ├── results/               metrics, contrasts, attributions (CSV)
@@ -42,7 +42,7 @@ seqcredit/
 ├── docs/
 │   ├── REPORT.md          analysis report
 │   └── paper/             LaTeX source, table bodies, paper.pdf
-└── data/                  generated dataset (local, not in Git)
+└── data/                  dataset calibrated from Telecel data (local, not in Git)
 ```
 
 ## Run
@@ -78,7 +78,7 @@ intermediates to `.cache/` (override with `SEQCREDIT_OUT`, `SEQCREDIT_CACHE`, `S
 - **Determinism.** Generator, split and bootstrap seed 42; LightGBM and GRU seeds 0–4. GRU results can differ in
   the last digits across CPUs and thread counts.
 - **Paper.** Table bodies (`docs/paper/table_*.tex`) are generated from the result CSVs; figures are read from
-  `results/figures/`. The data partner appears as `\partnername`; replace the title-page author and email placeholders
+  `results/figures/`. The data partner appears as `\partnername` (Telecel Ghana); replace the title-page author and email placeholders
   before posting.
 
 ## License

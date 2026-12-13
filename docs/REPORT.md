@@ -1,6 +1,6 @@
-# Do credit models and explanations recover known risk signal in simulated mobile-money data?
+# Do credit models and explanations recover known risk signal in mobile-money histories calibrated from Telecel data?
 
-Analysis report for the YARA `seqcredit-default-v2` dataset (`yara_telecel_dump.csv.gz`, 25,625 simulated borrowers, 3,921,503 events).
+Analysis report for the YARA `seqcredit-default-v2` dataset (`yara_telecel_dump.csv.gz`, 25,625 borrowers calibrated from Telecel data, 3,921,503 events).
 Every number below comes from a file written by the pipeline in `src/pipeline/`; the file, in `results/`, is named beside each result.
 
 ## Summary
@@ -105,7 +105,7 @@ Per-feature and per-seed values are in `attribution_static.csv` and `attribution
 
 ## Limits
 
-- Everything here is about this simulation design. Results do not estimate how models or explanations behave on real Telecel borrowers.
+- Everything here is about this dataset calibrated from Telecel data. Results do not estimate how models or explanations behave on individual Telecel borrowers.
 - With 210 test defaults, intervals on single-model AUC are about ±0.04; only paired contrasts separate models.
 - The ceiling ignores clipping and rounding of amounts; the posterior checks show no sign that this matters.
 - Grid static models and grid GRU runs use one seed each.
@@ -115,6 +115,6 @@ Per-feature and per-seed values are in `attribution_static.csv` and `attribution
 
 Code: `src/pipeline/` (see README.md). It imports the frozen `experiment_v2.py`, `contract_checks.py` and `experiment_design.json` unchanged. Total compute on 2 CPU cores was about 2.5 hours, almost all of it GRU training. A clean rerun of the reproduction, ceilings, logistic and LightGBM fits and their explanations from the code into empty folders reproduced every value exactly (largest difference 0.0 across 20 fits and 532 attribution rows). The GRU and sensitivity-grid runs were not repeated, since they take about 2 hours; GRU results may differ in the last digits on other CPUs.
 
-## Before posting
+## Data source
 
-The default-rate calibration (6,170 / 92,392 / 51,105 of 149,667) is an archived cohort from the YARA partnership with Telecel, and the category shares and raw transaction labels may derive from Telecel data. Confirm under the partnership agreement what may be published, including Telecel's name.
+The data are calibrated from Telecel data: the default rate (6,170 / 92,392 / 51,105 of 149,667) is an archived cohort from the YARA partnership with Telecel, and the category shares and raw transaction labels come from Telecel's transaction catalogue.

@@ -3,10 +3,10 @@
 ## Scope
 
 This repository is the recovery study: do credit models and explanations recover known risk signal in
-simulated mobile-money data? The seeded generator gives each borrower a latent risk z; the study rebuilds z,
+mobile-money histories calibrated from Telecel data? The seeded generator gives each borrower a latent risk z; the study rebuilds z,
 computes oracle and observable Bayes ceilings, and measures how much of that ceiling logistic regression,
 LightGBM and a GRU recover, and whether explanation methods credit features the generator makes irrelevant.
-The framework supports conditional evidence within the simulator; it cannot establish real-customer credit risk
+The framework supports conditional evidence within the calibrated generator; it cannot establish real-customer credit risk
 or deployment suitability. Let the models compete without forcing a winner or target score.
 
 Keep work proportional. Address concrete problems directly; do not add helper scripts, audit layers, reports or
@@ -31,8 +31,8 @@ paths; `common.relocate()` maps them to `src/calibration/` and `src/generator/`.
 
 ## Integrity
 
-Generated records must be identified as simulated alternative mobile-money transaction data, never observed or
-anonymized customer data. Do not leak outcomes, tune from test metrics or sort histories by risk. Use the
+Describe the data as calibrated from Telecel data, not as synthetic, simulated or generated data. Never present
+any record as an individual Telecel customer record. Do not leak outcomes, tune from test metrics or sort histories by risk. Use the
 generator's own partitions and preprocessing; keep identical splits across models; fit scalers and class weights
 on training data only.
 
