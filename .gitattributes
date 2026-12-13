@@ -2,7 +2,7 @@
 # Preserve their existing bytes on every platform, including CRLF endings.
 /src/configs/experiment_design.json -text whitespace=cr-at-eol
 /src/configs/accepted_dataset.json -text whitespace=cr-at-eol
-/docs/calibration/ledger.json -text whitespace=cr-at-eol
-/docs/calibration/category_mapping.json -text whitespace=cr-at-eol
+/src/calibration/ledger.json -text whitespace=cr-at-eol
+/src/calibration/category_mapping.json -text whitespace=cr-at-eol
 /src/scripts/experiment_v2.py -text whitespace=cr-at-eol
 /src/scripts/contract_checks.py -text whitespace=cr-at-eol

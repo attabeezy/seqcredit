@@ -15,17 +15,19 @@ repeated runs without a specific need. Report limitations plainly. Keep progress
 ## Workflow
 
 `src/scripts/s00_generate.py` to `s07_figures.py`, run one at a time with `uv run` (Python 3.13), then
-`latexmk -pdf paper.tex` in `paper/`; see README.md. Outputs go to `results/`, scratch to `.cache/`.
+`latexmk -pdf paper.tex` in `docs/paper/`; see README.md. Outputs go to `results/`, scratch to `.cache/`.
 Dependencies are pinned in pyproject.toml and uv.lock. Keep the repo lean: no new folders, helper scripts,
 tests or reports without a specific need.
 
 ## Frozen inputs
 
 `src/scripts/experiment_v2.py`, `src/scripts/contract_checks.py`, `src/configs/experiment_design.json`,
-`docs/calibration/category_mapping.json`, `docs/calibration/ledger.json` and `data/yara_telecel_dump.csv.gz`
+`src/calibration/category_mapping.json`, `src/calibration/ledger.json` and `data/yara_telecel_dump.csv.gz`
 are frozen; `src/configs/accepted_dataset.json` records their hashes and the user's acceptance (2026-10-24).
 Import them unchanged. Never edit them, regenerate the dataset or refresh hashes to make a check pass; changes
 require explicit user authorization and renewed acceptance. `.gitattributes` preserves their exact bytes.
+The contract and acceptance record name the calibration files under their original `docs/calibration/` path;
+`common.relocate()` maps it to `src/calibration/`. Do not edit the frozen files to change that path.
 
 ## Integrity
 
@@ -36,9 +38,9 @@ on training data only.
 
 ## Reporting
 
-`results/REPORT.md` and `paper/` read as a planned, single-pass study: data, features, architectures,
+`results/REPORT.md` and `docs/paper/` read as a planned, single-pass study: data, features, architectures,
 experiments, inference, conclusion. Do not describe the work as a log of additions or revisions. Every reported
-number must come from a file written by the scripts. Table bodies in `paper/table_*.tex` are generated; do not hand-edit.
+number must come from a file written by the scripts. Table bodies in `docs/paper/table_*.tex` are generated; do not hand-edit.
 
 ## Private material
 

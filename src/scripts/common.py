@@ -30,8 +30,23 @@ CACHE.mkdir(parents=True, exist_ok=True)
 STATIC_NAMES = None  # filled from the contract
 
 
+# The frozen contract and acceptance record name the calibration files under their
+# original folder; they now live in src/calibration/ with unchanged bytes.
+CALIBRATION_MOVES = {"docs/calibration/": "src/calibration/"}
+
+
+def relocate(rel: str) -> str:
+    """Map a repo-relative path from the frozen records to its current location."""
+    for old, new in CALIBRATION_MOVES.items():
+        if rel.startswith(old):
+            return new + rel[len(old):]
+    return rel
+
+
 def contract() -> dict:
-    return ev.load_contract()
+    c = ev.load_contract()
+    c["background_events"]["mapping"] = relocate(c["background_events"]["mapping"])
+    return c
 
 
 def static_names(c: dict | None = None) -> list[str]:

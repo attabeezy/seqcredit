@@ -2,7 +2,7 @@
 
 Also recovers the category mapping order and shares from the uniforms that
 Generator.choice consumed, so the sensitivity grid can be regenerated with the
-same category mix even without docs/calibration/category_mapping.json.
+same category mix even without src/calibration/category_mapping.json.
 Writes .cache/main_inputs.npz and mapping_reconstructed.json.
 """
 import sys as _sys

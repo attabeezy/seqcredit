@@ -19,7 +19,8 @@ import io
 import json
 import os
 
-from experiment_v2 import ROOT, generate, load_contract
+from common import contract, relocate
+from experiment_v2 import ROOT, generate
 
 ACCEPTED = ROOT / "src/configs/accepted_dataset.json"
 EVENT_COLUMNS = ["borrower_id", "event_id", "day", "phase", "amount", "loan_id",
@@ -40,7 +41,7 @@ def verify_sources(accepted: dict) -> None:
     expected = {v["path"]: v["sha256"] for v in accepted["inputs"].values()}
     expected.update(accepted["generator_sources"])
     for rel, digest in expected.items():
-        if sha256(ROOT / rel) != digest:
+        if sha256(ROOT / relocate(rel)) != digest:
             raise ValueError(f"Frozen file changed: {rel}")
 
 
@@ -78,7 +79,7 @@ def main() -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     try:
-        n = write(temporary, load_contract(), accepted["dataset_identity"])
+        n = write(temporary, contract(), accepted["dataset_identity"])
         if sha256(temporary) != target:
             raise ValueError("Generated file does not match the accepted dataset")
         os.replace(temporary, path)
