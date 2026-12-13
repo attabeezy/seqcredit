@@ -122,7 +122,8 @@ def make_all(save=True):
             "fig3_attribution_nulls.png": fig3(attr)}
     if save:
         for name, f in figs.items():
-            f.savefig(OUT / name)
+            (OUT / "figures").mkdir(parents=True, exist_ok=True)
+            f.savefig(OUT / "figures" / name)
     return figs
 
 

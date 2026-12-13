@@ -1,4 +1,4 @@
-"""Step 6 of the plan: score explanations against the generator's known signal and nulls.
+"""Score explanations against the generator's known signal and nulls.
 
 Methods on the test set:
   logistic: |standardized coefficient|; permutation importance (AP drop, 20 repeats)
@@ -7,11 +7,8 @@ Methods on the test set:
        defaults plus 790 other test borrowers; channel mean-ablation (AP drop); seeds 0-4
 Each value is turned into a share of that model's total attribution, and each feature is tagged
 amount_signal, precision_proxy or pure_null (common.feature_group).
-Usage: python s04_explain.py static | gru     Writes attribution_<part>.csv; s06 joins them.
+Usage: python explain.py static | gru     Writes attribution_<part>.csv.
 """
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))  # find common.py / models.py beside this file
 import sys
 
 import lightgbm as lgb

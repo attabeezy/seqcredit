@@ -1,4 +1,4 @@
-"""Step 2: oracle and observable Bayes ceilings, with checks of the posterior.
+"""Oracle and observable Bayes ceilings, with checks of the posterior.
 
 Oracle: P(default | z) = sigmoid(intercept + beta z), the generator's own probability.
 Observable ceiling: E[sigmoid(intercept + beta z) | observed log amounts], from the exact
@@ -6,9 +6,6 @@ Gaussian posterior of z (common.posterior_z). No model trained on the history ca
 in expectation, because z reaches the history only through amounts.
 Writes ceilings.json and .cache/ceilings_main.npz.
 """
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))  # find common.py / models.py beside this file
 import json
 
 import numpy as np

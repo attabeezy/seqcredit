@@ -1,6 +1,6 @@
 """Shared helpers for the seqcredit recovery study.
 
-Imports the frozen generator and preprocessing (experiment_v2.py, beside this file) unchanged.
+Imports the frozen generator and preprocessing (src/generator/experiment_v2.py) unchanged.
 Defaults: SEQCREDIT_REPO is the repository root (the folder holding src/ and data/),
 SEQCREDIT_OUT is results/ and SEQCREDIT_CACHE is .cache/ under the repository root.
 """
@@ -17,7 +17,7 @@ from scipy.special import expit
 
 HERE = Path(__file__).resolve().parent
 REPO = Path(os.environ.get("SEQCREDIT_REPO", HERE.parents[1])).resolve()
-sys.path.insert(0, str(REPO / "src/scripts"))
+sys.path.insert(0, str(REPO / "src/generator"))
 
 import experiment_v2 as ev  # noqa: E402  (the repo's own module)
 from contract_checks import fingerprint  # noqa: E402
@@ -30,14 +30,14 @@ CACHE.mkdir(parents=True, exist_ok=True)
 STATIC_NAMES = None  # filled from the contract
 
 
-# The frozen contract and acceptance record name the calibration files under their
-# original folder; they now live in src/calibration/ with unchanged bytes.
-CALIBRATION_MOVES = {"docs/calibration/": "src/calibration/"}
+# The frozen contract and acceptance record name the calibration files and generator
+# sources under their original folders; they now live here with unchanged bytes.
+MOVES = {"docs/calibration/": "src/calibration/", "src/scripts/": "src/generator/"}
 
 
 def relocate(rel: str) -> str:
     """Map a repo-relative path from the frozen records to its current location."""
-    for old, new in CALIBRATION_MOVES.items():
+    for old, new in MOVES.items():
         if rel.startswith(old):
             return new + rel[len(old):]
     return rel

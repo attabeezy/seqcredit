@@ -1,13 +1,11 @@
-"""Step 3: fit logistic regression, LightGBM and GRU on the main dataset, with controls.
+"""Fit logistic regression, LightGBM and GRU on the main dataset, with controls.
 
-Usage: python s03_models.py static   (logistic + LightGBM, base and augmented features)
-       python s03_models.py gru      (GRU seeds 0-4, balanced, order-shuffle and label-permutation controls)
+Usage: python train.py static   (logistic + LightGBM, base and augmented features)
+       python train.py seeds     (GRU seeds 0-4)
+       python train.py controls (GRU balanced, order-shuffle and label-permutation controls)
 Predictions for validation and test borrowers go to .cache/preds_main/<run>.npy (NaN elsewhere);
-fitted models to .cache/models_main/. Point metrics land in metrics_main_raw.json; intervals come in step 8.
+fitted models to .cache/models_main/. Point metrics land in metrics_main_raw.json; intervals come from bootstrap.py.
 """
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))  # find common.py / models.py beside this file
 import json
 import sys
 import time

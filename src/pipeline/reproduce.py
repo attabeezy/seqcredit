@@ -1,13 +1,10 @@
-"""Step 1: rebuild latent z and amounts from the seeded streams; verify against the file.
+"""Rebuild latent z and amounts from the seeded streams; verify against the file.
 
 Also recovers the category mapping order and shares from the uniforms that
 Generator.choice consumed, so the sensitivity grid can be regenerated with the
 same category mix even without src/calibration/category_mapping.json.
 Writes .cache/main_inputs.npz and mapping_reconstructed.json.
 """
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))  # find common.py / models.py beside this file
 import json
 import time
 

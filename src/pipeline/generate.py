@@ -1,4 +1,4 @@
-"""Step 0: generate data/yara_telecel_dump.csv.gz with the frozen generator.
+"""Generate data/yara_telecel_dump.csv.gz with the frozen generator.
 
 Checks the frozen inputs and generator sources against src/configs/accepted_dataset.json,
 writes the simulated event file byte-reproducibly (gzip mtime 0), and accepts it only if

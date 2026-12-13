@@ -1,4 +1,4 @@
-"""Step 8 of the plan: paired borrower bootstrap on locked test predictions.
+"""Paired borrower bootstrap on locked test predictions.
 
 1,000 resamples of test borrowers, seed 42, the same draws for every model (contract
 evaluation.uncertainty); draws with a single class are skipped and counted. For models fit with
@@ -9,9 +9,6 @@ distance from the base-rate predictor to the observable Bayes ceiling that a mod
   log loss: (LL_base - LL) / (LL_base - LL_ceiling), LL_base from the training default rate.
 Writes metrics_main.csv and metrics_grid.csv.
 """
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))  # find common.py / models.py beside this file
 import json
 
 import numpy as np

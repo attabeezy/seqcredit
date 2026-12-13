@@ -4,5 +4,5 @@
 /src/configs/accepted_dataset.json -text whitespace=cr-at-eol
 /src/calibration/ledger.json -text whitespace=cr-at-eol
 /src/calibration/category_mapping.json -text whitespace=cr-at-eol
-/src/scripts/experiment_v2.py -text whitespace=cr-at-eol
-/src/scripts/contract_checks.py -text whitespace=cr-at-eol
+/src/generator/experiment_v2.py -text whitespace=cr-at-eol
+/src/generator/contract_checks.py -text whitespace=cr-at-eol

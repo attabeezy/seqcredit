@@ -1,4 +1,4 @@
-"""Step 7 of the plan: regenerate the sensitivity grid with the repo's own generate() and refit.
+"""Regenerate the sensitivity grid with the repo's own generate() and refit.
 
 Settings: risk_beta in {0.5, 1.0, 1.5} x amount log_sigma in {0.5, 1.0, 1.5} at the archived
 4.12% prevalence, plus 2% and 8% prevalence at beta 1.0, sigma 1.0 (contract sensitivity lists).
@@ -6,11 +6,8 @@ Seed 42 throughout, so z and the outcome uniforms are shared across settings (a 
 The beta 1.0 / sigma 1.0 / 4.12% cell is the main dataset; it is regenerated here too and checked.
 Per setting: ceilings, logistic and LightGBM (seed 0) on base and augmented static features.
 GRU (seed 0): only at beta 0.5 and 1.5 with sigma 1.0 and 4.12%.
-Usage: python s05_grid.py [static|gru]. Writes metrics_grid_raw.json and .cache/preds_grid/.
+Usage: python sweep.py [static|gru]. Writes metrics_grid_raw.json and .cache/preds_grid/.
 """
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))  # find common.py / models.py beside this file
 import copy
 import json
 import sys
