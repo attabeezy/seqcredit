@@ -9,14 +9,10 @@ dist/
 /bulk-cleanup/
 /bulk-clean/
 /data/
-/artifacts/*
-!/artifacts/evaluate_comparison.py
-!/artifacts/comparison_plan.json
+/artifacts/
 *.log
 .idea/
 .vscode/
 
-# Kaggle data and run outputs (large, kept local)
-/kaggle/data/
-/kaggle/output/
+/kaggle/
 /.cache/

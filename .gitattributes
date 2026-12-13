@@ -7,7 +7,3 @@
 /docs/calibration/category_mapping.json -text whitespace=cr-at-eol
 /src/scripts/experiment_v2.py -text whitespace=cr-at-eol
 /src/scripts/contract_checks.py -text whitespace=cr-at-eol
-
-# Preserve the archived comparison implementation and execution plan.
-/artifacts/evaluate_comparison.py -text whitespace=cr-at-eol
-/artifacts/comparison_plan.json -text whitespace=cr-at-eol
