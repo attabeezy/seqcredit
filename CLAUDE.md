@@ -32,11 +32,13 @@ The larger repo has 443,594,890 transaction rows, a labelled train part (the sam
 
 src/00_profile_columns.py checks the column order and writes config/columns.json. src/01_build_features.py downloads each shard, builds 119 features per history plus product, writes data/features/, and deletes the raw shard. src/02_run_baselines.py runs tuned LightGBM and logistic regression across budgets and draws, resumable. src/03_summarize_baselines.py aggregates results. data/alfa_open_summary.csv.gz holds app_id, product, flag and history length for every history.
 
-The scripts were tested on shard 0 only (22,743 histories, 645 defaults). The full feature build and the full baseline grid have not been run. The only baseline numbers so far come from that tiny smoke test and mean nothing. Do not quote them.
+kaggle/features and kaggle/baselines are Kaggle script kernels (push with `kaggle kernels push -p kaggle/<name>`). They clone this repo, so push code to GitHub first. The features kernel builds all 50 shards (963,811 histories, about 13 minutes) and keeps them as its output; the baselines kernel reads that output and runs both splits side by side (about 2.4 hours each). No data is downloaded to this machine.
+
+The full baseline grid ran on Kaggle at commit 48170e2 (seed 42, 204 rows per split). Its results are results/baselines_random.csv, results/baselines_time.csv and results/baselines_summary.csv. The seed column in the two per-run files was added afterwards from that run's default; the script now writes it.
 
 ## Next steps, in order
 
-1. Run src/01_build_features.py for all shards (about 15 minutes with downloads), then the baseline grid for both splits. Check run time at the large budgets first and adjust --trials-large if needed.
+1. Done: full feature build and baseline grid for both splits, on Kaggle (see above).
 2. Look at the baseline learning curves before building anything neural. If a simple model is already close to a ceiling, say so.
 3. Pretrained sequence encoder (contrastive CoLES-style or masked prediction), pretrained on unlabeled histories at pool sizes from 1,000 to about 960,000, then fine-tuned at each label budget. This needs a GPU. This workspace had only 2 CPU cores and no GPU, so plan on Kaggle notebooks with resumable scripts that write result files back here.
 4. Calibration analysis, time-ordered split, controls.

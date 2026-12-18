@@ -153,7 +153,7 @@ def main():
                     p, info = fit_logreg(Xtr, ytr, X[test], args.folds, args.seed + 1000 * b + d)
                 row = {"split": args.split, "model": name, "budget_defaults": b, "draw": d,
                        "n_train": len(idx), "n_test": len(test), "test_defaults": int(ytest.sum()),
-                       "trials": trials, "seconds": round(time.time() - t, 1),
+                       "trials": trials, "seed": args.seed, "seconds": round(time.time() - t, 1),
                        **evaluate(ytest, p), "info": str(info)}
                 pd.DataFrame([row]).to_csv(out, mode="a", header=not out.exists(), index=False)
                 print(f"{name:7s} budget={b:6d} draw={d:2d} auc={row['auc']:.4f} "
