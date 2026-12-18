@@ -1,0 +1,71 @@
+# Project brief for Claude Code
+
+This is a research project by Benjamin, for YARA, on data-efficient machine learning for default prediction from transaction histories. Read this file first, then docs/plain-summary.md for the plain-language framing.
+
+## The question
+
+At what number of labelled defaults, and at what size of unlabeled pretraining pool, does a pretrained sequence model actually beat a carefully tuned conventional model, and are its probabilities trustworthy? A null or near-null answer is a legitimate result. Do not shape the study so that only a win counts.
+
+## Decisions already made
+
+Real data only. The earlier synthetic Telecel dataset is out of this paper (see docs/telecel-archive.md). Alfa is the main experiment. Home Credit and Amex (Kaggle) are replications and have not been checked yet. MBD is optional and only for an unlabeled pool, since it has no default label.
+
+Label budgets count labelled defaults, with non-defaults kept at the natural ratio: 50, 100, 200, 400, 800, 1600, 3200, 6400, 13554. Small budgets get many random draws because the label subsample is the main source of variance. The main split is random and stratified by (flag, product), 60/20/20. A second split by application ID order (train low IDs, test high IDs) checks drift. Say "ID order", not "time", unless that is confirmed.
+
+Comparisons are named before running: pretrained encoder against tuned boosting at each label budget and pool size. Report calibration (Brier, ECE, mean predicted over observed rate) beside AUC and average precision. Include a shuffled-sequence control and a label-permutation control for every neural learning curve.
+
+## Verified facts about the data
+
+Everything here was computed from the downloaded files.
+
+The open set is the Hugging Face dataset mllab/alfa_ct, licence tag cc-by-4.0, not gated, 50 parquet shards, about 8.3 GB. It holds 963,811 labelled histories, 26,577 defaults (2.76 percent) and 270,450,065 transactions. Its application IDs, flags and products match the training labels of the larger repo dllllb/alfa-scoring-trx exactly. Products run 0 to 4, and default rates differ by product (product 2 is 7.06 percent, the others 1.98 to 3.21 percent). History length: median 177, minimum 6, 95th percentile 891, maximum 9,580.
+
+Each history is a list of transactions with 20 values each, in the order given in src/config.py (verified by the checks in src/00_profile_columns.py). Categorical codes are 1-indexed. days_before counts days back from the application date, so small values are recent. amnt is normalised (range 0 to about 0.88). hour_diff is -1 on the first transaction.
+
+Application ID tracks drift. Across ID tenths the default rate rises from 2.4 percent to 3.4 percent, mean history length rises from 243 to 317, and the share of product 2 falls from 12.6 to 5.4 percent. The ID gap count is 39,240 missing IDs inside the range.
+
+With the random split, expect about 15,946 train defaults, 5,315 validation and 5,316 test. The AUC standard error on the test set is about 0.004 (Hanley-McNeil), so differences of about 0.01 are detectable.
+
+The larger repo has 443,594,890 transaction rows, a labelled train part (the same 963,811 applications) and a test part of 502,716 applications with no labels. It states no licence. Do not train anything intended for release on it until that is resolved.
+
+## What exists in this project
+
+src/00_profile_columns.py checks the column order and writes config/columns.json. src/01_build_features.py downloads each shard, builds 119 features per history plus product, writes data/features/, and deletes the raw shard. src/02_run_baselines.py runs tuned LightGBM and logistic regression across budgets and draws, resumable. src/03_summarize_baselines.py aggregates results. data/alfa_open_summary.csv.gz holds app_id, product, flag and history length for every history.
+
+The scripts were tested on shard 0 only (22,743 histories, 645 defaults). The full feature build and the full baseline grid have not been run. The only baseline numbers so far come from that tiny smoke test and mean nothing. Do not quote them.
+
+## Next steps, in order
+
+1. Run src/01_build_features.py for all shards (about 15 minutes with downloads), then the baseline grid for both splits. Check run time at the large budgets first and adjust --trials-large if needed.
+2. Look at the baseline learning curves before building anything neural. If a simple model is already close to a ceiling, say so.
+3. Pretrained sequence encoder (contrastive CoLES-style or masked prediction), pretrained on unlabeled histories at pool sizes from 1,000 to about 960,000, then fine-tuned at each label budget. This needs a GPU. This workspace had only 2 CPU cores and no GPU, so plan on Kaggle notebooks with resumable scripts that write result files back here.
+4. Calibration analysis, time-ordered split, controls.
+5. Replications on Home Credit and Amex.
+
+## Tools and skills in this project
+
+The project skill at .claude/skills/seqcredit-rigor/SKILL.md holds the comparison, split, numbers, citation and release rules for this study. Claude Code loads it when the work touches baselines, splits, calibration or reported numbers. tools/check_refs.py checks every DOI in a markdown or text file against Crossref and flags a wrong author or year, a missing record, or a retraction or correction notice. Run it over any reference list before it goes into a draft.
+
+The Claude Science plugin skills are not bundled here. Its licence allows use with Claude Code for the user's own internal work but not redistribution, and most of its skills depend on compute tools that exist in the chat product. Use Claude Code's own search and fetch tools for literature, then tools/check_refs.py for checking.
+
+## Hand-off between Claude Code and the chat
+
+Claude Code runs the scripts and the GPU work. The chat is better for reading results and writing. To bring work back to the chat, attach these files: results/baselines_random.csv, results/baselines_time.csv, results/baselines_summary.csv, any pretraining log, and the output of tools/check_refs.py. Every result file must carry the split name, budget, draw, method, trials and seed, so a number can be traced without the code open. When a pretraining run finishes on Kaggle, copy its metrics file into results/ under a name that includes the pool size and the date, and do not overwrite earlier runs.
+
+## Rules for this project
+
+Never use the test set to choose anything. Tuning uses inner cross-validation on the labelled subset only. The conventional baseline gets the same tuning protocol at every budget. If the number of trials is reduced at large budgets for time, record it in the results file (the trials column does this).
+
+Quote only numbers that a script produced, and name the file. Mark any citation you did not read in full. Verify a DOI before citing it.
+
+## Writing style
+
+Benjamin prefers clean prose over bullet lists, minimal formatting, concise and specific language, no emojis and no em dashes. Push back on generic phrasing. Keep replies short and let him confirm sections before moving on.
+
+## Gotchas
+
+LightGBM needs feature_pre_filter off when min_child_samples varies between trials (already handled). The raw shards are deleted after feature building, so rebuilding features means downloading again. Downloads need network access to huggingface.co.
+
+## Open items
+
+Home Credit and Amex sizes and details on Kaggle are unverified. The licence of the larger Alfa repo is unstated. Whether ID order reflects calendar time is unconfirmed. Whether the licence tag set by the uploader matches the original rights holder's terms is not confirmed. Release plans are in docs/release-considerations.md.
