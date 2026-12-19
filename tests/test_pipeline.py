@@ -9,6 +9,7 @@ and checks the outputs line up. Needs torch, lightgbm, scikit-learn, pyarrow.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,26 @@ def run(env, *cmd):
     if r.returncode:
         raise SystemExit(f"FAILED: {' '.join(cmd)}\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
     return r.stdout
+
+
+def run_kernel(kernel, root, subs):
+    """Run kaggle/<kernel>/run.py locally with its Kaggle paths swapped for
+    folders under root. It clones the committed HEAD of this repo, as on Kaggle."""
+    code = (REPO / "kaggle" / kernel / "run.py").read_text()
+    subs = {"REPO": repr(str(REPO)), "SRC": f"Path({str(root / 'clone')!r})",
+            "OUT": f"Path({str(root / 'working')!r})", "INPUT": f"Path({str(root / 'input')!r})",
+            **subs}
+    for var, value in subs.items():
+        code, n = re.subn(rf"^{var} = .*$", lambda m: f"{var} = {value}", code, flags=re.M)
+        assert n == 1, (kernel, var)
+    (root / "working").mkdir(parents=True)
+    script = root / "run.py"
+    script.write_text(code)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SEQCREDIT_")}
+    r = subprocess.run([sys.executable, str(script)], cwd=root, env=env, capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"FAILED kernel {kernel}\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
+    return root / "working"
 
 
 def main():
@@ -144,6 +165,26 @@ def main():
         assert len(p) == len(t1) and p.p.between(0, 1).all()
         summary = run(env, "src/03_summarize_baselines.py")
         assert "coles_random_pall" in summary and "permuted" in summary
+
+        # Kaggle kernel wrappers, with fake /kaggle/input layouts (committed code only)
+        k = root / "k_pretrain"
+        (k / "input" / "seq-kernel").mkdir(parents=True)
+        (k / "input" / "seq-kernel" / "sequences").symlink_to(root / "data" / "sequences")
+        w = run_kernel("pretrain", k, {"ARGS": repr(["--split", "random", "--pool", "100", "--steps",
+                                                     "5", "--hidden", "16", "--tag", "ktest"])})
+        assert (w / "embeddings" / "ktest" / "embeddings.parquet").exists()
+        k = root / "k_grid"
+        (k / "input" / "feat-kernel").mkdir(parents=True)
+        (k / "input" / "feat-kernel" / "features").symlink_to(root / "data" / "features")
+        (k / "input" / "pre-kernel" / "embeddings").mkdir(parents=True)
+        (k / "input" / "pre-kernel" / "embeddings" / "coles_random_pall").symlink_to(
+            emb_root / "coles_random_pall")
+        tiny = ["--split", "random", "--budgets", "10", "--draws", "1", "--trials", "1", "--max-rounds", "20"]
+        w = run_kernel("grid", k, {"JOBS": repr([tiny, tiny + ["--features-dir",
+                       "data/embeddings/coles_random_pall", "--tag", "coles_random_pall"]])})
+        assert len(pd.read_csv(w / "results" / "baselines_random.csv")) == 2
+        assert len(pd.read_csv(w / "results" / "coles_random_pall_random.csv")) == 2
+        assert (w / "results" / "grid_summary.csv").exists()
 
         dry = subprocess.run([sys.executable, "kaggle/push.py", "pretrain", "--name", "x",
                               "--set", 'ARGS=["--pool","10"]', "--sources", "a/b", "--dry-run"],

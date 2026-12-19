@@ -7,6 +7,7 @@ predictions are written straight to /kaggle/working/results, so a run cut
 short keeps what finished. JOBS is set by kaggle/push.py; the default is the
 baseline grid on both splits.
 """
+import shutil
 import subprocess
 import sys
 import time
@@ -33,6 +34,7 @@ if not features:
 for emb in sorted(INPUT.rglob("embeddings/*/embeddings.parquet")):
     (data / "embeddings" / emb.parent.name).symlink_to(emb.parent)
 (OUT / "results").mkdir(exist_ok=True)
+shutil.rmtree(SRC / "results")      # committed results must not count as done runs
 (SRC / "results").symlink_to(OUT / "results")
 print("commit", commit, "| embeddings:", sorted(p.name for p in (data / "embeddings").iterdir()),
       flush=True)
