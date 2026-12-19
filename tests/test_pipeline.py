@@ -2,12 +2,13 @@
 
 Runs feature building, sequence building, pretraining (trained, untrained and
 shuffled), the grid on features and on embeddings, the label-permutation
-control, the summary, the paired bootstrap, the Kaggle kernel wrappers and a
-kaggle/push.py dry run, all in a temporary folder, and checks the outputs line
-up. Needs torch, lightgbm, scikit-learn, pyarrow.
+control, the summary, the paired bootstrap, calibration, the Kaggle kernel
+wrappers and a kaggle/push.py dry run, all in a temporary folder, and checks
+the outputs line up. Needs torch, lightgbm, scikit-learn, pyarrow.
 
     python tests/test_pipeline.py
 """
+import importlib
 import json
 import os
 import re
@@ -179,6 +180,18 @@ def main():
         want = (enc[(enc.model == "logreg") & (enc.budget_defaults == 20)].auc.mean()
                 - base[(base.model == "lgbm") & (base.budget_defaults == 20)].auc.mean())
         assert abs(r.delta_auc - want) < 1e-5 and r.auc_ci_low <= r.auc_ci_high and 0 < r.p_holm <= 1
+        run(env, "src/08_calibration.py", "--workers", "2", "--curve-budgets", "10,20")
+        cal = pd.read_csv(res / "calibration_runs.csv")
+        assert len(cal) == 24 and set(cal.labels) == {"true", "permuted"}
+        both = cal.merge(base, on=["model", "budget_defaults", "draw"]).query("features_x == 'baselines'")
+        assert len(both) == 8 and np.allclose(both.mean_pred_over_rate_x, both.mean_pred_over_rate_y,
+                                              rtol=1e-4)
+        assert (res / "calibration.png").exists() and len(pd.read_csv(res / "reliability.csv"))
+        cal_mod = importlib.import_module("08_calibration")
+        lp = np.random.default_rng(1).normal(-3, 1, 200000)
+        yy = np.random.default_rng(2).random(lp.size) < 1 / (1 + np.exp(-(0.4 + 0.6 * lp)))
+        c, b = cal_mod.recalibration(yy.astype(float), lp)
+        assert abs(c - 0.4) < 0.1 and abs(b - 0.6) < 0.03, (c, b)
 
         # Kaggle kernel wrappers, with fake /kaggle/input layouts (committed code only)
         k = root / "k_pretrain"
@@ -205,6 +218,7 @@ def main():
         (k / "input" / "grid-kernel" / "results" / "predictions").symlink_to(preds)
         w = run_kernel("bootstrap", k, {"ARGS": repr(["--n-boot", "20", "--workers", "1"])})
         assert len(pd.read_csv(w / "results" / "paired_bootstrap.csv")) == 8
+        assert len(pd.read_csv(w / "results" / "calibration_runs.csv")) == 24
 
         dry = subprocess.run([sys.executable, "kaggle/push.py", "pretrain", "--name", "x",
                               "--set", 'ARGS=["--pool","10"]', "--sources", "a/b", "--dry-run"],

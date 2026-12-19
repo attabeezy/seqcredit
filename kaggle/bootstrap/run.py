@@ -1,8 +1,9 @@
-"""Kaggle kernel: paired bootstrap over the saved grid predictions.
+"""Kaggle kernel: analyses that need the saved grid predictions.
 
 Inputs: the grid kernel outputs (attached in kernel-metadata.json), whose
-results/predictions/ folders are gathered into one folder of links for
-src/07_paired_bootstrap.py. Writes results/paired_bootstrap.csv.
+results/predictions/ folders are gathered into one folder of links. Runs
+src/07_paired_bootstrap.py (with ARGS) and src/08_calibration.py, which write
+paired_bootstrap.csv and the calibration files to results/.
 """
 import os
 import subprocess
@@ -28,5 +29,8 @@ for f in sorted(INPUT.rglob("predictions/*.parquet")):
         sys.exit(f"duplicate prediction file across inputs: {f.name}")
     link.symlink_to(f)
 print("commit", commit, "| prediction files:", len(list(preds.iterdir())), flush=True)
+env = {**os.environ, "SEQCREDIT_ROOT": str(OUT)}
 subprocess.run([sys.executable, "src/07_paired_bootstrap.py", "--predictions", str(preds), *ARGS],
-               cwd=SRC, check=True, env={**os.environ, "SEQCREDIT_ROOT": str(OUT)})
+               cwd=SRC, check=True, env=env)
+subprocess.run([sys.executable, "src/08_calibration.py", "--predictions", str(preds)],
+               cwd=SRC, check=True, env=env)
