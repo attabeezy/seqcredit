@@ -6,14 +6,21 @@ labelled defaults, with non-defaults at the natural ratio) and every random
 draw, the tuning protocol is identical, and the test set is never used to
 choose anything.
 
-Results append to results/baselines_<split>.csv and the run resumes where it
-stopped, so it is safe to interrupt. Test-set predictions for every run go to
-results/predictions/ (one parquet per model, budget and draw, plus the test
-rows once per split), for paired bootstrap comparisons later.
+Results append to results/<tag>_<split>.csv (tag "baselines" by default) and
+the run resumes where it stopped, so it is safe to interrupt. Test-set
+predictions for every run go to results/predictions/ (one parquet per model,
+budget and draw, plus the test rows once per split), for paired bootstrap
+comparisons later.
+
+The same grid runs on encoder embeddings with --features-dir pointing at a
+folder from src/06_pretrain.py, so both sides get an identical protocol.
+--permute-labels shuffles the labels of each labelled draw (test labels are
+untouched) for the label-permutation control; its tag gains "_perm".
 
     python src/02_run_baselines.py --split random
     python src/02_run_baselines.py --split time
     python src/02_run_baselines.py --split random --budgets 50,100 --draws 2 --trials 3  # smoke test
+    python src/02_run_baselines.py --split random --features-dir data/embeddings/coles_random_pall --tag coles_random_pall
 """
 import argparse
 import sys
@@ -40,10 +47,10 @@ DEFAULT_DRAWS = "50:20,100:20,200:20,400:20,800:10,1600:5,3200:3,6400:3,13554:1"
 LARGE_BUDGET = 3200          # at or above this, use --trials-large to keep run time sane
 
 
-def load_features():
-    files = sorted(FEATURES.glob("train_*.parquet"))
+def load_features(folder):
+    files = sorted(Path(folder).glob("*.parquet"))
     if not files:
-        raise SystemExit("No feature files. Run src/01_build_features.py first.")
+        raise SystemExit(f"No parquet files in {folder}.")
     df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
     feat = [c for c in df.columns if c not in ("app_id", "flag")]
     return df, feat
@@ -111,15 +118,19 @@ def main():
     ap.add_argument("--folds", type=int, default=3)
     ap.add_argument("--max-rounds", type=int, default=600)
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--features-dir", default=str(FEATURES))
+    ap.add_argument("--tag", default="baselines")
+    ap.add_argument("--permute-labels", action="store_true")
     args = ap.parse_args()
+    tag = args.tag + ("_perm" if args.permute_labels else "")
 
-    df, feat = load_features()
+    df, feat = load_features(args.features_dir)
     app_id, flag, product = df.app_id.to_numpy(), df.flag.to_numpy(), df["product"].to_numpy()
     X = df[feat].to_numpy(dtype=np.float32)
     splits = make_splits(app_id, flag, product, args.split, args.seed)
     test = splits["test"]
     ytest = flag[test]
-    print(f"{len(df)} histories, {len(feat)} features, split={args.split}; "
+    print(f"{tag}: {len(df)} histories, {len(feat)} features, split={args.split}; "
           f"train defaults {int(flag[splits['train']].sum())}, test defaults {int(ytest.sum())}",
           flush=True)
 
@@ -133,8 +144,8 @@ def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
     PREDICTIONS.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"app_id": app_id[test], "flag": ytest}).to_parquet(
-        PREDICTIONS / f"{args.split}_test_rows.parquet")
-    out = RESULTS / f"baselines_{args.split}.csv"
+        PREDICTIONS / f"{tag}_{args.split}_test_rows.parquet")
+    out = RESULTS / f"{tag}_{args.split}.csv"
     done = set()
     if out.exists():
         old = pd.read_csv(out)
@@ -145,6 +156,8 @@ def main():
             rng = np.random.default_rng([args.seed, b, d])
             idx = draw_labelled(flag, splits["train"], b, rng)
             Xtr, ytr = X[idx], flag[idx]
+            if args.permute_labels:
+                ytr = np.random.default_rng([args.seed, b, d, 99]).permutation(ytr)
             for name in models:
                 if (name, b, d) in done:
                     continue
@@ -158,8 +171,9 @@ def main():
                     p, info = fit_logreg(Xtr, ytr, X[test], args.folds, args.seed + 1000 * b + d)
                 # predictions first, so a CSV row never exists without its file
                 pd.DataFrame({"p": np.asarray(p, dtype=np.float32)}).to_parquet(
-                    PREDICTIONS / f"{args.split}_{name}_b{b}_d{d}.parquet")
-                row = {"split": args.split, "model": name, "budget_defaults": b, "draw": d,
+                    PREDICTIONS / f"{tag}_{args.split}_{name}_b{b}_d{d}.parquet")
+                row = {"split": args.split, "features": args.tag,
+                       "labels": "permuted" if args.permute_labels else "true", "model": name, "budget_defaults": b, "draw": d,
                        "n_train": len(idx), "n_test": len(test), "test_defaults": int(ytest.sum()),
                        "trials": trials, "seed": args.seed, "seconds": round(time.time() - t, 1),
                        **evaluate(ytest, p), "info": str(info)}

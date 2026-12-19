@@ -1,0 +1,156 @@
+"""End-to-end test on synthetic shards with the Alfa schema. No network, no real data.
+
+Runs feature building, sequence building, pretraining (trained, untrained and
+shuffled), the grid on features and on embeddings, the label-permutation
+control, the summary and a kaggle/push.py dry run, all in a temporary folder,
+and checks the outputs line up. Needs torch, lightgbm, scikit-learn, pyarrow.
+
+    python tests/test_pipeline.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "src"))
+
+N_SHARDS, PER_SHARD, MAX_LEN = 2, 900, 64
+
+
+def synthetic_shard(path, start_id, rng):
+    spec = json.loads((REPO / "config" / "columns.json").read_text())["categorical"]
+    from config import COLS
+    rows = []
+    for i in range(PER_SHARD):
+        n = int(rng.integers(6, 150))
+        risky = rng.random() < 0.15
+        tx = np.zeros((n, len(COLS)))
+        tx[:, COLS.index("app_id")] = start_id + i
+        tx[:, COLS.index("amnt")] = rng.uniform(0, 0.88, n)
+        for name, s in spec.items():
+            tx[:, COLS.index(name)] = rng.integers(1, s["max"] + 1, n)
+        if risky:   # a sequence pattern the encoder could pick up
+            tx[n // 2:, COLS.index("mcc")] = 7
+        tx[:, COLS.index("hour")] = rng.integers(0, 24, n)
+        tx[:, COLS.index("days_before")] = np.sort(rng.integers(1, 360, n))[::-1]
+        tx[:, COLS.index("hour_diff")] = np.r_[-1, rng.integers(0, 500, n - 1)]
+        tx[:, COLS.index("transaction_number")] = np.arange(1, n + 1)
+        flag = int(rng.random() < (0.5 if risky else 0.05))
+        rows.append({"app_id": start_id + i, "transactions": tx.tolist(),
+                     "product": int(rng.integers(0, 5)), "flag": flag})
+    pq.write_table(pa.Table.from_pylist(rows), path)
+
+
+def run(env, *cmd):
+    r = subprocess.run([sys.executable, *cmd], cwd=REPO, env=env, capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"FAILED: {' '.join(cmd)}\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
+    return r.stdout
+
+
+def main():
+    rng = np.random.default_rng(0)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        env = {**os.environ, "SEQCREDIT_ROOT": str(root), "SEQCREDIT_LOCAL_SHARDS": "1"}
+        raw = root / "data" / "raw_cache"
+        raw.mkdir(parents=True)
+        for s in range(N_SHARDS):
+            synthetic_shard(raw / f"train_{s:03d}.parquet", 1000 * s + 1, rng)
+
+        run(env, "src/01_build_features.py", "--keep-raw")
+        out = run(env, "src/05_build_sequences.py", "--keep-raw", "--max-len", str(MAX_LEN))
+        assert "last no older than first in 1.0000" in out, out
+
+        # sequences: order matches features, truncation keeps the most recent tail
+        feats = pd.concat([pd.read_parquet(f) for f in sorted((root / "data/features").glob("*.parquet"))])
+        z = [np.load(f) for f in sorted((root / "data/sequences").glob("*.npz"))]
+        app = np.concatenate([x["app_id"] for x in z])
+        lengths = np.concatenate([x["lengths"] for x in z])
+        assert (app == feats.app_id.to_numpy()).all()
+        assert lengths.max() == MAX_LEN and lengths.min() >= 6
+        assert (feats.n_txn.to_numpy() >= lengths).all()
+        cats0 = z[0]["cats"]
+        assert cats0.min() >= 1 and len(cats0) == z[0]["lengths"].sum()
+        first = pq.read_table(raw / "train_000.parquet").slice(0, 1).to_pylist()[0]
+        tail = np.array(first["transactions"])[-MAX_LEN:]
+        from config import CI
+        days = z[0]["nums"][: z[0]["lengths"][0], 1].astype(float)
+        assert np.allclose(days, tail[:, CI["days_before"]]), "truncation did not keep the tail"
+
+        # shuffled control keeps each history's transactions, only reorders them
+        from coles import Sequences
+        files = sorted((root / "data/sequences").glob("*.npz"))
+        a, b = Sequences(files), Sequences(files)
+        b.shuffle_within(1)
+        for i in (0, 5, 777):
+            s, e = a.offsets[i], a.offsets[i + 1]
+            ka = np.sort(np.c_[a.cats[s:e], a.nums[s:e].astype(np.float32)].view("V").ravel())
+            kb = np.sort(np.c_[b.cats[s:e], b.nums[s:e].astype(np.float32)].view("V").ravel())
+            assert (ka == kb).all()
+        assert not (a.cats == b.cats).all()
+
+        small = ["--steps", "40", "--batch", "32", "--hidden", "32", "--embed-batch", "256"]
+        run(env, "src/06_pretrain.py", "--split", "random", "--pool", "all", *small)
+        run(env, "src/06_pretrain.py", "--split", "random", "--pool", "0", *small)
+        run(env, "src/06_pretrain.py", "--split", "random", "--pool", "200", "--shuffle", *small)
+        emb_root = root / "data/embeddings"
+        assert sorted(p.name for p in emb_root.iterdir()) == [
+            "coles_random_p0", "coles_random_p200_shuf", "coles_random_pall"]
+        e = pd.read_parquet(emb_root / "coles_random_pall/embeddings.parquet")
+        assert (e.app_id.to_numpy() == app).all() and e.shape[1] == 3 + 32
+        log = pd.read_csv(emb_root / "coles_random_pall/pretrain_log.csv")
+        assert len(log) == 1 and np.isfinite(log.loss).all()
+        assert len(pd.read_csv(emb_root / "coles_random_p0/pretrain_log.csv")) == 0
+        info = json.loads((emb_root / "coles_random_p200_shuf/run.json").read_text())
+        assert info["pool_size"] == 200
+
+        # pool never contains validation or test histories
+        from splits import make_splits
+        sp = make_splits(a.app_id, a.flag, a.product, "random", 42)
+        perm = np.random.default_rng([42, 7]).permutation(sp["train"])
+        assert set(perm) == set(sp["train"]) and not set(perm[:200]) & set(sp["test"])
+
+        grid = ["--budgets", "10,20", "--draws", "2", "--trials", "2", "--max-rounds", "30"]
+        run(env, "src/02_run_baselines.py", "--split", "random", *grid)
+        run(env, "src/02_run_baselines.py", "--split", "random", *grid)   # resumes, adds nothing
+        run(env, "src/02_run_baselines.py", "--split", "random", *grid,
+            "--features-dir", str(emb_root / "coles_random_pall"), "--tag", "coles_random_pall")
+        run(env, "src/02_run_baselines.py", "--split", "random", *grid,
+            "--features-dir", str(emb_root / "coles_random_pall"), "--tag", "coles_random_pall",
+            "--permute-labels")
+        res = root / "results"
+        base = pd.read_csv(res / "baselines_random.csv")
+        enc = pd.read_csv(res / "coles_random_pall_random.csv")
+        perm_res = pd.read_csv(res / "coles_random_pall_perm_random.csv")
+        assert len(base) == len(enc) == len(perm_res) == 8
+        assert set(perm_res.labels) == {"permuted"} and set(enc.features) == {"coles_random_pall"}
+        assert (base.n_train.to_numpy() == enc.n_train.to_numpy()).all()
+        preds = res / "predictions"
+        t1 = pd.read_parquet(preds / "baselines_random_test_rows.parquet")
+        t2 = pd.read_parquet(preds / "coles_random_pall_random_test_rows.parquet")
+        assert len(t1) == len(t2) and (t1.app_id.to_numpy() == t2.app_id.to_numpy()).all() \
+            and (t1.flag.to_numpy() == t2.flag.to_numpy()).all(), \
+            f"test rows differ: {t1.dtypes.to_dict()} {t2.dtypes.to_dict()} {len(t1)} {len(t2)}"
+        p = pd.read_parquet(preds / "coles_random_pall_random_lgbm_b20_d1.parquet")
+        assert len(p) == len(t1) and p.p.between(0, 1).all()
+        summary = run(env, "src/03_summarize_baselines.py")
+        assert "coles_random_pall" in summary and "permuted" in summary
+
+        dry = subprocess.run([sys.executable, "kaggle/push.py", "pretrain", "--name", "x",
+                              "--set", 'ARGS=["--pool","10"]', "--sources", "a/b", "--dry-run"],
+                             cwd=REPO, capture_output=True, text=True, check=True).stdout
+        assert "yara-seqcredit-pretrain-x" in dry and "ARGS = ['--pool', '10']" in dry and "a/b" in dry
+    print("all pipeline tests passed")
+
+
+if __name__ == "__main__":
+    main()

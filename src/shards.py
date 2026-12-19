@@ -1,5 +1,6 @@
 """Listing, downloading and streaming the Alfa parquet shards."""
 import json
+import os
 import shutil
 import urllib.request
 
@@ -18,6 +19,8 @@ def _open(url, timeout=300):
 
 
 def list_shards():
+    if os.environ.get("SEQCREDIT_LOCAL_SHARDS"):   # tests: use shards already in RAW_CACHE
+        return sorted(p.name for p in RAW_CACHE.glob("*.parquet"))
     with _open(HF_TREE, timeout=120) as r:
         tree = json.loads(r.read())
     return sorted(e["path"] for e in tree if e["path"].endswith(".parquet"))
