@@ -170,7 +170,7 @@ def main():
                     trials = 0
                     p, info = fit_logreg(Xtr, ytr, X[test], args.folds, args.seed + 1000 * b + d)
                 # predictions first, so a CSV row never exists without its file
-                pd.DataFrame({"p": np.asarray(p, dtype=np.float32)}).to_parquet(
+                pd.DataFrame({"p": np.asarray(p, dtype=np.float64)}).to_parquet(
                     PREDICTIONS / f"{tag}_{args.split}_{name}_b{b}_d{d}.parquet")
                 row = {"split": args.split, "features": args.tag,
                        "labels": "permuted" if args.permute_labels else "true", "model": name, "budget_defaults": b, "draw": d,

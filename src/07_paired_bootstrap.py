@@ -15,8 +15,14 @@ the test rows with Poisson(1) counts (the same weights for both sides) and
 resamples the label draws with replacement, then averages the per-draw
 differences. The interval therefore covers test-set sampling and label-draw
 variation; it is conditional on the single pretraining and tuning seed. p is
-the two-sided bootstrap p-value (floored at 1/n_boot); p_holm is Holm-adjusted
-within each family and split.
+two-sided, from the observed difference over its bootstrap standard error (a
+percentile p-value cannot go below 1/n_boot, too coarse for Holm over a
+hundred comparisons); p_holm is Holm-adjusted within each family and split.
+
+The step 3 grids saved predictions as float32. For heavily regularised
+logistic regression on embeddings at budget 50 that merges near-equal scores
+into ties, so delta_auc there can differ from the grid CSVs by up to 0.003;
+everywhere else they agree to 1e-6. Grid runs now save float64.
 
 Writes results/paired_bootstrap.csv.
 
@@ -33,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
 import pandas as pd
+from scipy.stats import norm
 
 from config import PREDICTIONS, RESULTS, SEED
 from metrics import weighted_auc_brier
@@ -118,12 +125,13 @@ def main():
                 cols = np.arange(1, args.n_boot + 1)[:, None]
                 boot_auc = da[pick, cols].mean(1)
                 boot_brier = db[pick, cols].mean(1)
-                p = 2 * min((boot_auc <= 0).mean(), (boot_auc >= 0).mean())
+                se = boot_auc.std(ddof=1)
+                p = 2 * norm.sf(abs(da[:, 0].mean()) / se) if se > 0 else 1.0
                 rows.append({
                     "split": split, "family": family, "a_features": a[0], "a_model": a[1],
                     "b_features": b[0], "b_model": b[1], "budget_defaults": budget, "draws": len(draws),
                     "delta_auc": da[:, 0].mean(), "auc_ci_low": np.quantile(boot_auc, 0.025),
-                    "auc_ci_high": np.quantile(boot_auc, 0.975), "p": max(p, 1 / args.n_boot),
+                    "auc_ci_high": np.quantile(boot_auc, 0.975), "auc_se": se, "p": p,
                     "delta_brier": db[:, 0].mean(), "brier_ci_low": np.quantile(boot_brier, 0.025),
                     "brier_ci_high": np.quantile(boot_brier, 0.975),
                     "n_boot": args.n_boot, "seed": args.seed})
