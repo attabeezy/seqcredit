@@ -5,13 +5,18 @@ validation or test), as a nested random subset: the first N of one fixed
 permutation, so smaller pools sit inside larger ones. Every pool size gets the
 same number of optimisation steps, so pool size is the only thing that varies.
 --pool 0 skips training and embeds with the randomly initialised encoder.
+The split always uses the project seed (config.SEED), as the grid does; --seed
+varies only initialisation, slice sampling, the pool draw and the shuffle, so
+other seeds never pretrain on validation or test histories.
 
 Writes data/embeddings/<tag>/: embeddings.parquet (app_id, product, flag,
-e0..), encoder.pt, pretrain_log.csv (loss by step) and run.json.
+e0..), pool_app_id.npy (every pretraining history), encoder.pt,
+pretrain_log.csv (loss by step) and run.json.
 
     python src/06_pretrain.py --split random --pool all
     python src/06_pretrain.py --split random --pool 10000
     python src/06_pretrain.py --split random --pool all --shuffle   # control
+    python src/06_pretrain.py --split random --pool all --seed 43 --tag coles_random_pall_s43
 """
 import argparse
 import json
@@ -60,7 +65,7 @@ def main():
     seq = Sequences(files)
     if args.shuffle:
         seq.shuffle_within(args.seed)
-    train = make_splits(seq.app_id, seq.flag, seq.product, args.split, args.seed)["train"]
+    train = make_splits(seq.app_id, seq.flag, seq.product, args.split, SEED)["train"]
     perm = np.random.default_rng([args.seed, 7]).permutation(train)
     pool = perm if args.pool == "all" else perm[: int(args.pool)]
     tag = args.tag or f"coles_{args.split}_p{args.pool}" + ("_shuf" if args.shuffle else "")
@@ -108,9 +113,10 @@ def main():
     df.insert(0, "product", seq.product)
     df.insert(0, "app_id", seq.app_id)
     df.to_parquet(out / "embeddings.parquet")
+    np.save(out / "pool_app_id.npy", seq.app_id[np.sort(pool)])   # not parquet: the grid reads those
     embed_seconds = round(time.time() - t2, 1)
 
-    info = {**vars(args), "tag": tag, "pool_size": int(len(pool)), "n_histories": len(seq),
+    info = {**vars(args), "tag": tag, "split_seed": SEED, "pool_size": int(len(pool)), "n_histories": len(seq),
             "device": str(device), "train_seconds": train_seconds,
             "embed_seconds": embed_seconds, "final_loss": log[-1]["loss"] if log else None}
     (out / "run.json").write_text(json.dumps(info, indent=2))

@@ -140,6 +140,12 @@ def main():
         sp = make_splits(a.app_id, a.flag, a.product, "random", 42)
         perm = np.random.default_rng([42, 7]).permutation(sp["train"])
         assert set(perm) == set(sp["train"]) and not set(perm[:200]) & set(sp["test"])
+        # another pretraining seed keeps the project split
+        run(env, "src/06_pretrain.py", "--split", "random", "--pool", "all", "--seed", "43",
+            "--tag", "coles_random_pall_s43", *small)
+        info = json.loads((emb_root / "coles_random_pall_s43/run.json").read_text())
+        pool = set(np.load(emb_root / "coles_random_pall_s43/pool_app_id.npy"))
+        assert info["split_seed"] == 42 and pool == set(a.app_id[sp["train"]])
 
         grid = ["--budgets", "10,20", "--draws", "2", "--trials", "2", "--max-rounds", "30"]
         run(env, "src/02_run_baselines.py", "--split", "random", *grid)
