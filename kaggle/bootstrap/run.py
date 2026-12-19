@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pandas as pd
+
 ARGS = []
 
 REPO = "https://github.com/attabeezy/yara-seqcredit"
@@ -26,7 +28,11 @@ preds.mkdir()
 for f in sorted(INPUT.rglob("predictions/*.parquet")):
     link = preds / f.name
     if link.exists():
-        sys.exit(f"duplicate prediction file across inputs: {f.name}")
+        # every grid kernel writes the test rows of its tags; equal copies are fine
+        same = f.name.endswith("_test_rows.parquet") and pd.read_parquet(f).equals(pd.read_parquet(link))
+        if not same:
+            sys.exit(f"duplicate prediction file across inputs: {f.name}")
+        continue
     link.symlink_to(f)
 print("commit", commit, "| prediction files:", len(list(preds.iterdir())), flush=True)
 env = {**os.environ, "SEQCREDIT_ROOT": str(OUT)}

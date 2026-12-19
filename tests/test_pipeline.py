@@ -12,6 +12,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -222,6 +223,8 @@ def main():
         k = root / "k_bootstrap"
         (k / "input" / "grid-kernel" / "results").mkdir(parents=True)
         (k / "input" / "grid-kernel" / "results" / "predictions").symlink_to(preds)
+        (k / "input" / "grid-kernel-2" / "results" / "predictions").mkdir(parents=True)
+        shutil.copy(preds / "baselines_random_test_rows.parquet", k / "input" / "grid-kernel-2" / "results" / "predictions")
         w = run_kernel("bootstrap", k, {"ARGS": repr(["--n-boot", "20", "--workers", "1"])})
         assert len(pd.read_csv(w / "results" / "paired_bootstrap.csv")) == 12
         assert len(pd.read_csv(w / "results" / "calibration_runs.csv")) == 32
