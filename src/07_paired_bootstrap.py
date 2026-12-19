@@ -9,6 +9,9 @@ rows. The comparisons are fixed here, before looking at any difference:
   same_head   each encoder run minus the same model on the hand-built features
   order       full pool minus the shuffled-sequence control, same head
   pretrain    full pool minus the untrained encoder (pool 0), same head
+  logloss     added after the calibration analysis (not pre-specified): each
+              encoder run with log-loss-tuned logistic regression (logreg_ll)
+              minus tuned LightGBM on features, and minus logreg_ll on features
 
 Label-permutation runs are not compared. Each bootstrap replicate reweights
 the test rows with Poisson(1) counts (the same weights for both sides) and
@@ -57,6 +60,8 @@ def comparisons(tags, split):
         for m in ("lgbm", "logreg"):
             out.append(("primary", (t, m), (BASE, "lgbm")))
             out.append(("same_head", (t, m), (BASE, m)))
+        out.append(("logloss", (t, "logreg_ll"), (BASE, "lgbm")))
+        out.append(("logloss", (t, "logreg_ll"), (BASE, "logreg_ll")))
     for m in ("lgbm", "logreg"):
         out.append(("order", (full, m), (shuf, m)))
         out.append(("pretrain", (full, m), (zero, m)))
@@ -85,7 +90,7 @@ def main():
     ap.add_argument("--seed", type=int, default=SEED)
     args = ap.parse_args()
 
-    pat = re.compile(r"^(.+)_(random|time)_(lgbm|logreg)_b(\d+)_d(\d+)\.parquet$")
+    pat = re.compile(r"^(.+)_(random|time)_(lgbm|logreg|logreg_ll)_b(\d+)_d(\d+)\.parquet$")
     files = pd.DataFrame([dict(zip(["tag", "split", "model", "budget", "draw"], m.groups()), path=f)
                           for f in sorted(args.predictions.glob("*.parquet"))
                           if (m := pat.match(f.name))])

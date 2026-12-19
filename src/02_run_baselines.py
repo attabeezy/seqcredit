@@ -1,7 +1,11 @@
 """Strong conventional baselines across label budgets.
 
 Models: LightGBM with random-search tuning by inner cross-validation, and a
-logistic regression on the same features. For every label budget (number of
+logistic regression on the same features, its regularisation chosen by inner
+cross-validated AUC. logreg_ll (not run by default) is the same logistic
+regression with the regularisation chosen by inner cross-validated log loss;
+it was added after the calibration analysis showed AUC-tuned logistic
+regression on embeddings giving nearly flat probabilities at small budgets. For every label budget (number of
 labelled defaults, with non-defaults at the natural ratio) and every random
 draw, the tuning protocol is identical, and the test set is never used to
 choose anything.
@@ -95,12 +99,12 @@ def _slog(x):
     return np.sign(x) * np.log1p(np.abs(x))
 
 
-def fit_logreg(Xtr, ytr, Xte, folds, seed):
+def fit_logreg(Xtr, ytr, Xte, folds, seed, scoring="roc_auc"):
     med = np.nanmedian(Xtr, axis=0)
     med = np.where(np.isnan(med), 0, med)
     prep = lambda X: _slog(np.where(np.isnan(X), med, X))
     sc = StandardScaler().fit(prep(Xtr))
-    m = LogisticRegressionCV(Cs=6, cv=folds, scoring="roc_auc", max_iter=500,
+    m = LogisticRegressionCV(Cs=6, cv=folds, scoring=scoring, max_iter=500,
                              random_state=seed, n_jobs=2)
     m.fit(sc.transform(prep(Xtr)), ytr)
     return m.predict_proba(sc.transform(prep(Xte)))[:, 1], {"C": float(np.atleast_1d(m.C_)[0])}
@@ -112,7 +116,7 @@ def main():
     ap.add_argument("--budgets", default=DEFAULT_BUDGETS)
     ap.add_argument("--draws", default=DEFAULT_DRAWS,
                     help="'50:20,100:20,...' or a single integer for every budget")
-    ap.add_argument("--models", default="lgbm,logreg")
+    ap.add_argument("--models", default="lgbm,logreg", help="any of lgbm, logreg, logreg_ll")
     ap.add_argument("--trials", type=int, default=12)
     ap.add_argument("--trials-large", type=int, default=6)
     ap.add_argument("--folds", type=int, default=3)
@@ -140,6 +144,8 @@ def main():
     else:
         draws = {b: int(args.draws) for b in budgets}
     models = args.models.split(",")
+    if set(models) - {"lgbm", "logreg", "logreg_ll"}:
+        sys.exit(f"unknown model in --models: {args.models}")
 
     RESULTS.mkdir(parents=True, exist_ok=True)
     PREDICTIONS.mkdir(parents=True, exist_ok=True)
@@ -168,7 +174,8 @@ def main():
                                       args.seed + 1000 * b + d, args.max_rounds)
                 else:
                     trials = 0
-                    p, info = fit_logreg(Xtr, ytr, X[test], args.folds, args.seed + 1000 * b + d)
+                    p, info = fit_logreg(Xtr, ytr, X[test], args.folds, args.seed + 1000 * b + d,
+                                         "neg_log_loss" if name == "logreg_ll" else "roc_auc")
                 # predictions first, so a CSV row never exists without its file
                 pd.DataFrame({"p": np.asarray(p, dtype=np.float64)}).to_parquet(
                     PREDICTIONS / f"{tag}_{args.split}_{name}_b{b}_d{d}.parquet")

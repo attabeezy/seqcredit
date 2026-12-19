@@ -33,7 +33,7 @@ PANELS = [("auc", "AUC"), ("ap", "average precision"),
 def load():
     df = pd.concat([pd.read_csv(RESULTS / f"baselines_{s}.csv") for s in SPLITS],
                    ignore_index=True)
-    return df
+    return df[df.model.isin(MODELS)]       # the step 2 curves cover these two models
 
 
 def plot(df):

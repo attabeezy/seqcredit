@@ -171,19 +171,23 @@ def main():
             f"test rows differ: {t1.dtypes.to_dict()} {t2.dtypes.to_dict()} {len(t1)} {len(t2)}"
         p = pd.read_parquet(preds / "coles_random_pall_random_lgbm_b20_d1.parquet")
         assert len(p) == len(t1) and p.p.between(0, 1).all()
+        for extra in ([], ["--features-dir", str(emb_root / "coles_random_pall"), "--tag", "coles_random_pall"]):
+            run(env, "src/02_run_baselines.py", "--split", "random", *grid, "--models", "logreg_ll", *extra)
+        ll = pd.read_csv(res / "coles_random_pall_random.csv")
+        assert len(ll) == 12 and (ll.model == "logreg_ll").sum() == 4
         summary = run(env, "src/03_summarize_baselines.py")
         assert "coles_random_pall" in summary and "permuted" in summary
         run(env, "src/07_paired_bootstrap.py", "--n-boot", "50", "--workers", "2")
         pb = pd.read_csv(res / "paired_bootstrap.csv")
-        assert len(pb) == 8 and set(pb.family) == {"primary", "same_head"}, pb
+        assert len(pb) == 12 and set(pb.family) == {"primary", "same_head", "logloss"}, pb
         r = pb[(pb.family == "primary") & (pb.a_model == "logreg") & (pb.budget_defaults == 20)].iloc[0]
         want = (enc[(enc.model == "logreg") & (enc.budget_defaults == 20)].auc.mean()
                 - base[(base.model == "lgbm") & (base.budget_defaults == 20)].auc.mean())
         assert abs(r.delta_auc - want) < 1e-5 and r.auc_ci_low <= r.auc_ci_high and 0 < r.p_holm <= 1
         run(env, "src/08_calibration.py", "--workers", "2", "--curve-budgets", "10,20")
         cal = pd.read_csv(res / "calibration_runs.csv")
-        assert len(cal) == 24 and set(cal.labels) == {"true", "permuted"}
-        both = cal.merge(base, on=["model", "budget_defaults", "draw"]).query("features_x == 'baselines'")
+        assert len(cal) == 32 and set(cal.labels) == {"true", "permuted"}
+        both = cal.merge(base, on=["model", "budget_defaults", "draw"]).query("features_x == 'baselines' and labels_x == 'true'")
         assert len(both) == 8 and np.allclose(both.mean_pred_over_rate_x, both.mean_pred_over_rate_y,
                                               rtol=1e-4)
         assert (res / "calibration.png").exists() and len(pd.read_csv(res / "reliability.csv"))
@@ -219,8 +223,8 @@ def main():
         (k / "input" / "grid-kernel" / "results").mkdir(parents=True)
         (k / "input" / "grid-kernel" / "results" / "predictions").symlink_to(preds)
         w = run_kernel("bootstrap", k, {"ARGS": repr(["--n-boot", "20", "--workers", "1"])})
-        assert len(pd.read_csv(w / "results" / "paired_bootstrap.csv")) == 8
-        assert len(pd.read_csv(w / "results" / "calibration_runs.csv")) == 24
+        assert len(pd.read_csv(w / "results" / "paired_bootstrap.csv")) == 12
+        assert len(pd.read_csv(w / "results" / "calibration_runs.csv")) == 32
 
         dry = subprocess.run([sys.executable, "kaggle/push.py", "pretrain", "--name", "x",
                               "--set", 'ARGS=["--pool","10"]', "--sources", "a/b", "--dry-run"],
