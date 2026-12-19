@@ -1,5 +1,6 @@
 """Evaluation metrics: ranking, probability quality and calibration."""
 import numpy as np
+from scipy import sparse
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 
 
@@ -27,15 +28,28 @@ def evaluate(y, p):
     }
 
 
-def paired_bootstrap_auc_diff(y, p_a, p_b, n_boot=1000, seed=0):
-    """Bootstrap the AUC difference (a minus b) on the same test rows."""
-    rng = np.random.default_rng(seed)
-    n = len(y)
-    diffs = []
-    for _ in range(n_boot):
-        i = rng.integers(0, n, n)
-        if y[i].min() == y[i].max():
-            continue
-        diffs.append(roc_auc_score(y[i], p_a[i]) - roc_auc_score(y[i], p_b[i]))
-    d = np.array(diffs)
-    return float(d.mean()), float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))
+def weighted_auc_brier(y, p, WT):
+    """AUC and Brier score of one prediction vector under many row weightings.
+
+    WT is (rows, replicates) float32, e.g. Poisson(1) bootstrap counts; a
+    column of ones gives the ordinary AUC (ties count one half) and Brier
+    score. Negative weights are summed, by one sparse product, only between
+    the cut points set by the positive scores, so a thousand replicates on
+    200,000 rows take well under a second.
+    """
+    y = np.asarray(y, dtype=bool)
+    p = np.asarray(p, dtype=np.float64)
+    neg = np.flatnonzero(~y)
+    neg = neg[np.argsort(p[neg], kind="stable")]
+    pos = np.flatnonzero(y)
+    lo = np.searchsorted(p[neg], p[pos], "left")     # negatives scored below
+    hi = np.searchsorted(p[neg], p[pos], "right")    # ... below or tied
+    cuts = np.unique(np.r_[0, lo, hi, len(neg)])     # cum row k = weight below cuts[k]
+    seg = np.searchsorted(cuts, np.arange(len(neg)), "right") - 1
+    S = sparse.csr_matrix((np.ones(len(neg), np.float32), (seg, neg)), shape=(len(cuts), len(y)))
+    cum = np.vstack([np.zeros((1, WT.shape[1])), np.cumsum(S @ WT, axis=0, dtype=np.float64)])
+    below, upto = cum[np.searchsorted(cuts, lo)], cum[np.searchsorted(cuts, hi)]
+    wp = WT[pos].astype(np.float64)
+    auc = (wp * (below + 0.5 * (upto - below))).sum(0) / (wp.sum(0) * cum[-1])
+    brier = (((p - y) ** 2).astype(np.float32) @ WT) / WT.sum(0, dtype=np.float64)
+    return auc, brier

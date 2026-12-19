@@ -2,8 +2,9 @@
 
 Runs feature building, sequence building, pretraining (trained, untrained and
 shuffled), the grid on features and on embeddings, the label-permutation
-control, the summary and a kaggle/push.py dry run, all in a temporary folder,
-and checks the outputs line up. Needs torch, lightgbm, scikit-learn, pyarrow.
+control, the summary, the paired bootstrap, the Kaggle kernel wrappers and a
+kaggle/push.py dry run, all in a temporary folder, and checks the outputs line
+up. Needs torch, lightgbm, scikit-learn, pyarrow.
 
     python tests/test_pipeline.py
 """
@@ -165,6 +166,13 @@ def main():
         assert len(p) == len(t1) and p.p.between(0, 1).all()
         summary = run(env, "src/03_summarize_baselines.py")
         assert "coles_random_pall" in summary and "permuted" in summary
+        run(env, "src/07_paired_bootstrap.py", "--n-boot", "50", "--workers", "2")
+        pb = pd.read_csv(res / "paired_bootstrap.csv")
+        assert len(pb) == 8 and set(pb.family) == {"primary", "same_head"}, pb
+        r = pb[(pb.family == "primary") & (pb.a_model == "logreg") & (pb.budget_defaults == 20)].iloc[0]
+        want = (enc[(enc.model == "logreg") & (enc.budget_defaults == 20)].auc.mean()
+                - base[(base.model == "lgbm") & (base.budget_defaults == 20)].auc.mean())
+        assert abs(r.delta_auc - want) < 1e-5 and r.auc_ci_low <= r.auc_ci_high and 0 < r.p_holm <= 1
 
         # Kaggle kernel wrappers, with fake /kaggle/input layouts (committed code only)
         k = root / "k_pretrain"
@@ -185,6 +193,12 @@ def main():
         assert len(pd.read_csv(w / "results" / "baselines_random.csv")) == 2
         assert len(pd.read_csv(w / "results" / "coles_random_pall_random.csv")) == 2
         assert (w / "results" / "grid_summary.csv").exists()
+
+        k = root / "k_bootstrap"
+        (k / "input" / "grid-kernel" / "results").mkdir(parents=True)
+        (k / "input" / "grid-kernel" / "results" / "predictions").symlink_to(preds)
+        w = run_kernel("bootstrap", k, {"ARGS": repr(["--n-boot", "20", "--workers", "1"])})
+        assert len(pd.read_csv(w / "results" / "paired_bootstrap.csv")) == 8
 
         dry = subprocess.run([sys.executable, "kaggle/push.py", "pretrain", "--name", "x",
                               "--set", 'ARGS=["--pool","10"]', "--sources", "a/b", "--dry-run"],
