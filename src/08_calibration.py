@@ -18,7 +18,10 @@ and the grid did not save out-of-fold predictions to fit one.
 Writes, in results/:
   calibration_runs.csv     one row per run (split, features, labels, model,
                            budget, draw)
-  calibration_summary.csv  means and standard deviations over draws
+  calibration_summary.csv  means and standard deviations over draws, the
+                           median slope (a few draws can dominate the mean)
+                           and constant_runs, draws whose predictions are all
+                           equal (no slope; e.g. LightGBM made no split)
   reliability.csv          observed against predicted risk in 10 equal-mass
                            bins, averaged over draws, at budgets 50, 400, 13554
   calibration.png          reliability curves and slope by budget
@@ -126,7 +129,10 @@ def main():
 
     metrics = ["mean_pred_over_rate", "cal_intercept", "cal_slope", "ece", "brier", "scaled_brier"]
     g = per.groupby(keys)
-    summary = g[metrics].mean().join(g[metrics].std().add_suffix("_sd")).join(g.size().rename("draws"))
+    summary = (g[metrics].mean().join(g[metrics].std().add_suffix("_sd"))
+               .join(g.cal_slope.median().rename("cal_slope_median"))
+               .join(g.cal_slope.apply(lambda x: x.isna().sum()).rename("constant_runs"))
+               .join(g.size().rename("draws")))
     summary.reset_index().to_csv(RESULTS / "calibration_summary.csv", index=False, float_format="%.6g")
 
     curves = pd.DataFrame([{**{k: runs.loc[i, k] for k in keys}, "draw": runs.loc[i, "draw"],
@@ -138,7 +144,7 @@ def main():
     plot(summary.reset_index(), curves, curve_budgets)
     print(summary.reset_index().query("labels == 'true'")
           .pivot_table(index="budget_defaults", columns=["split", "features", "model"],
-                       values="cal_slope").round(2).to_string())
+                       values="cal_slope_median").round(2).to_string())
     print("wrote calibration_runs.csv, calibration_summary.csv, reliability.csv, calibration.png")
 
 
@@ -166,9 +172,9 @@ def plot(summary, curves, budgets):
     for (f, m), (name, col, ls) in show.items():
         d = s[(s.features == f) & (s.model == m)].sort_values("budget_defaults")
         if len(d):
-            ax.plot(d.budget_defaults, d.cal_slope, ls, color=col, marker="o", ms=3, label=name)
+            ax.plot(d.budget_defaults, d.cal_slope_median, ls, color=col, marker="o", ms=3, label=name)
     ax.axhline(1, color="grey", ls=":", lw=1)
-    ax.set(xscale="log", title="calibration slope (1 is ideal)", xlabel="labelled defaults",
+    ax.set(xscale="log", title="median calibration slope (1 is ideal)", xlabel="labelled defaults",
            ylabel="slope")
     axes[0].legend(fontsize=7)
     fig.suptitle("Random split, test set, averaged over label draws", fontsize=10)

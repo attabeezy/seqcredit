@@ -187,6 +187,8 @@ def main():
         assert len(both) == 8 and np.allclose(both.mean_pred_over_rate_x, both.mean_pred_over_rate_y,
                                               rtol=1e-4)
         assert (res / "calibration.png").exists() and len(pd.read_csv(res / "reliability.csv"))
+        cs = pd.read_csv(res / "calibration_summary.csv")
+        assert {"cal_slope_median", "constant_runs"} <= set(cs.columns) and (cs.draws == 2).all()
         cal_mod = importlib.import_module("08_calibration")
         lp = np.random.default_rng(1).normal(-3, 1, 200000)
         yy = np.random.default_rng(2).random(lp.size) < 1 / (1 + np.exp(-(0.4 + 0.6 * lp)))
