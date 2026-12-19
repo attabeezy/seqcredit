@@ -1,0 +1,23 @@
+{
+  "split": "random",
+  "pool": "all",
+  "shuffle": true,
+  "steps": 20000,
+  "batch": 128,
+  "k": 4,
+  "min_len": 16,
+  "max_len": 128,
+  "hidden": 256,
+  "lr": 0.001,
+  "temperature": 0.1,
+  "embed_batch": 1024,
+  "max_shards": null,
+  "seed": 42,
+  "tag": "coles_random_pall_shuf",
+  "pool_size": 578286,
+  "n_histories": 963811,
+  "device": "cuda",
+  "train_seconds": 676.5,
+  "embed_seconds": 79.2,
+  "final_loss": 1.135521650314331
+}

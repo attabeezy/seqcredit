@@ -1,0 +1,23 @@
+{
+  "split": "random",
+  "pool": "10000",
+  "shuffle": false,
+  "steps": 20000,
+  "batch": 128,
+  "k": 4,
+  "min_len": 16,
+  "max_len": 128,
+  "hidden": 256,
+  "lr": 0.001,
+  "temperature": 0.1,
+  "embed_batch": 1024,
+  "max_shards": null,
+  "seed": 42,
+  "tag": "coles_random_p10000",
+  "pool_size": 10000,
+  "n_histories": 963811,
+  "device": "cuda",
+  "train_seconds": 660.1,
+  "embed_seconds": 75.3,
+  "final_loss": 1.1727467775344849
+}
