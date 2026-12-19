@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--split", choices=["random", "time"], default="random")
     ap.add_argument("--pool", default="all", help="number of histories, or 'all'")
     ap.add_argument("--shuffle", action="store_true", help="shuffled-sequence control")
-    ap.add_argument("--steps", type=int, default=10000)
+    ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--batch", type=int, default=128, help="histories per step")
     ap.add_argument("--k", type=int, default=4, help="slices per history")
     ap.add_argument("--min-len", type=int, default=16)
@@ -93,8 +93,8 @@ def main():
             scaler.update()
             sched.step()
             if step % 100 == 0 or step == args.steps:
-                log.append({"step": step, "loss": float(loss), "seconds": round(time.time() - t1, 1)})
-                print(f"step {step} loss {float(loss):.4f} {log[-1]['seconds']}s", flush=True)
+                log.append({"step": step, "loss": float(loss.detach()), "seconds": round(time.time() - t1, 1)})
+                print(f"step {step} loss {log[-1]['loss']:.4f} {log[-1]['seconds']}s", flush=True)
     train_seconds = log[-1]["seconds"] if log else 0.0
     pd.DataFrame(log, columns=["step", "loss", "seconds"]).to_csv(out / "pretrain_log.csv", index=False)
     torch.save(model.state_dict(), out / "encoder.pt")
