@@ -39,7 +39,7 @@ The full baseline grid ran on Kaggle at commit 48170e2 (seed 42, 204 rows per sp
 ## Next steps, in order
 
 1. Done: full feature build and baseline grid for both splits, on Kaggle (see above).
-2. Done: src/04_learning_curves.py writes results/learning_curves.png, results/baselines_paired.csv and results/ceiling_fit.csv. LightGBM is not at a ceiling (still gaining about 0.004 AUC per doubling at the top budget); logistic regression is nearly flat. Test predictions are not saved yet, so the paired bootstrap on test rows cannot be run on these baselines.
+2. Done: src/04_learning_curves.py writes results/learning_curves.png, results/baselines_paired.csv and results/ceiling_fit.csv. LightGBM is not at a ceiling (still gaining about 0.004 AUC per doubling at the top budget); logistic regression is nearly flat. Those runs saved no test predictions. 02_run_baselines.py now writes them to results/predictions/ (kept out of git), so the grid must be rerun on Kaggle before baselines can be compared with a neural model by paired bootstrap. Do that alongside step 3.
 3. Pretrained sequence encoder (contrastive CoLES-style or masked prediction), pretrained on unlabeled histories at pool sizes from 1,000 to about 960,000, then fine-tuned at each label budget. This needs a GPU. This workspace had only 2 CPU cores and no GPU, so plan on Kaggle notebooks with resumable scripts that write result files back here.
 4. Calibration analysis, time-ordered split, controls.
 5. Replications on Home Credit and Amex.

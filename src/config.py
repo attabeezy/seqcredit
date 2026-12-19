@@ -6,6 +6,7 @@ DATA = ROOT / "data"
 RAW_CACHE = DATA / "raw_cache"      # shards live here only while being processed
 FEATURES = DATA / "features"        # one parquet of per-history features per shard
 RESULTS = ROOT / "results"
+PREDICTIONS = RESULTS / "predictions"  # per-row test predictions, kept out of git
 CONFIG = ROOT / "config"
 
 HF_REPO = "mllab/alfa_ct"

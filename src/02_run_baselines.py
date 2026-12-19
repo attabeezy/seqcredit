@@ -7,7 +7,9 @@ draw, the tuning protocol is identical, and the test set is never used to
 choose anything.
 
 Results append to results/baselines_<split>.csv and the run resumes where it
-stopped, so it is safe to interrupt.
+stopped, so it is safe to interrupt. Test-set predictions for every run go to
+results/predictions/ (one parquet per model, budget and draw, plus the test
+rows once per split), for paired bootstrap comparisons later.
 
     python src/02_run_baselines.py --split random
     python src/02_run_baselines.py --split time
@@ -28,7 +30,7 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegressionCV
 from sklearn.preprocessing import StandardScaler
 
-from config import FEATURES, RESULTS, SEED
+from config import FEATURES, PREDICTIONS, RESULTS, SEED
 from metrics import evaluate
 from splits import draw_labelled, make_splits
 
@@ -94,7 +96,7 @@ def fit_logreg(Xtr, ytr, Xte, folds, seed):
     m = LogisticRegressionCV(Cs=6, cv=folds, scoring="roc_auc", max_iter=500,
                              random_state=seed, n_jobs=2)
     m.fit(sc.transform(prep(Xtr)), ytr)
-    return m.predict_proba(sc.transform(prep(Xte)))[:, 1], {"C": float(m.C_[0])}
+    return m.predict_proba(sc.transform(prep(Xte)))[:, 1], {"C": float(np.atleast_1d(m.C_)[0])}
 
 
 def main():
@@ -129,6 +131,9 @@ def main():
     models = args.models.split(",")
 
     RESULTS.mkdir(parents=True, exist_ok=True)
+    PREDICTIONS.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"app_id": app_id[test], "flag": ytest}).to_parquet(
+        PREDICTIONS / f"{args.split}_test_rows.parquet")
     out = RESULTS / f"baselines_{args.split}.csv"
     done = set()
     if out.exists():
@@ -151,6 +156,9 @@ def main():
                 else:
                     trials = 0
                     p, info = fit_logreg(Xtr, ytr, X[test], args.folds, args.seed + 1000 * b + d)
+                # predictions first, so a CSV row never exists without its file
+                pd.DataFrame({"p": np.asarray(p, dtype=np.float32)}).to_parquet(
+                    PREDICTIONS / f"{args.split}_{name}_b{b}_d{d}.parquet")
                 row = {"split": args.split, "model": name, "budget_defaults": b, "draw": d,
                        "n_train": len(idx), "n_test": len(test), "test_defaults": int(ytest.sum()),
                        "trials": trials, "seed": args.seed, "seconds": round(time.time() - t, 1),
